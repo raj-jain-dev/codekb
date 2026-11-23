@@ -1,0 +1,161 @@
+language: python
+distribution: tree-sitter-python
+version: 0.25.0
+fields:
+- alias
+- alternative
+- argument
+- arguments
+- attribute
+- body
+- cause
+- code
+- condition
+- consequence
+- definition
+- expression
+- format_specifier
+- function
+- guard
+- key
+- left
+- module_name
+- name
+- object
+- operator
+- operators
+- parameters
+- return_type
+- right
+- subject
+- subscript
+- superclasses
+- type
+- type_conversion
+- type_parameters
+- value
+node_kinds:
+  aliased_import: import
+  argument_list: irrelevant
+  as_pattern: irrelevant
+  as_pattern_target: irrelevant
+  assert_statement: irrelevant
+  assignment: declaration
+  attribute: reference
+  augmented_assignment: irrelevant
+  await: irrelevant
+  binary_operator: irrelevant
+  block: container
+  boolean_operator: irrelevant
+  break_statement: irrelevant
+  call: call_site
+  case_clause: irrelevant
+  case_pattern: irrelevant
+  chevron: irrelevant
+  class_definition: declaration
+  class_pattern: irrelevant
+  comment: irrelevant
+  comparison_operator: irrelevant
+  complex_pattern: irrelevant
+  concatenated_string: irrelevant
+  conditional_expression: irrelevant
+  constrained_type: irrelevant
+  continue_statement: irrelevant
+  decorated_definition: declaration
+  decorator: call_site
+  default_parameter: irrelevant
+  delete_statement: irrelevant
+  dict_pattern: irrelevant
+  dictionary: irrelevant
+  dictionary_comprehension: irrelevant
+  dictionary_splat: irrelevant
+  dictionary_splat_pattern: irrelevant
+  dotted_name: irrelevant
+  elif_clause: irrelevant
+  ellipsis: irrelevant
+  else_clause: irrelevant
+  escape_interpolation: irrelevant
+  escape_sequence: irrelevant
+  except_clause: irrelevant
+  exec_statement: irrelevant
+  expression_list: irrelevant
+  expression_statement: irrelevant
+  'false': irrelevant
+  finally_clause: irrelevant
+  float: irrelevant
+  for_in_clause: irrelevant
+  for_statement: irrelevant
+  format_expression: irrelevant
+  format_specifier: irrelevant
+  function_definition: declaration
+  future_import_statement: import
+  generator_expression: irrelevant
+  generic_type: irrelevant
+  global_statement: irrelevant
+  identifier: irrelevant
+  if_clause: irrelevant
+  if_statement: irrelevant
+  import_from_statement: import
+  import_prefix: import
+  import_statement: import
+  integer: irrelevant
+  interpolation: irrelevant
+  keyword_argument: irrelevant
+  keyword_pattern: irrelevant
+  keyword_separator: irrelevant
+  lambda: declaration
+  lambda_parameters: irrelevant
+  line_continuation: irrelevant
+  list: irrelevant
+  list_comprehension: irrelevant
+  list_pattern: irrelevant
+  list_splat: irrelevant
+  list_splat_pattern: irrelevant
+  match_statement: irrelevant
+  member_type: irrelevant
+  module: container
+  named_expression: irrelevant
+  none: irrelevant
+  nonlocal_statement: irrelevant
+  not_operator: irrelevant
+  pair: irrelevant
+  parameters: irrelevant
+  parenthesized_expression: irrelevant
+  parenthesized_list_splat: irrelevant
+  pass_statement: irrelevant
+  pattern_list: irrelevant
+  positional_separator: irrelevant
+  print_statement: irrelevant
+  raise_statement: irrelevant
+  relative_import: import
+  return_statement: irrelevant
+  set: irrelevant
+  set_comprehension: irrelevant
+  slice: irrelevant
+  splat_pattern: irrelevant
+  splat_type: irrelevant
+  string: irrelevant
+  string_content: irrelevant
+  string_end: irrelevant
+  string_start: irrelevant
+  subscript: reference
+  'true': irrelevant
+  try_statement: irrelevant
+  tuple: irrelevant
+  tuple_pattern: irrelevant
+  type: irrelevant
+  type_alias_statement: declaration
+  type_conversion: irrelevant
+  type_parameter: irrelevant
+  typed_default_parameter: irrelevant
+  typed_parameter: irrelevant
+  unary_operator: irrelevant
+  union_pattern: irrelevant
+  union_type: irrelevant
+  while_statement: irrelevant
+  wildcard_import: import
+  with_clause: irrelevant
+  with_item: irrelevant
+  with_statement: irrelevant
+  yield: irrelevant
+unsupported: {}

@@ -1,0 +1,192 @@
+language: php
+distribution: tree-sitter-php
+version: 0.23.11
+fields:
+- alias
+- alternative
+- argument
+- arguments
+- attributes
+- body
+- condition
+- conditional_expressions
+- default_value
+- end_tag
+- final
+- function
+- identifier
+- initialize
+- left
+- name
+- object
+- operator
+- parameters
+- prefix
+- readonly
+- reference_modifier
+- return_expression
+- return_type
+- right
+- scope
+- static_modifier
+- type
+- update
+- value
+- visibility
+node_kinds:
+  abstract_modifier: irrelevant
+  anonymous_class: declaration
+  anonymous_function: declaration
+  anonymous_function_use_clause: irrelevant
+  argument: irrelevant
+  arguments: irrelevant
+  array_creation_expression: irrelevant
+  array_element_initializer: irrelevant
+  arrow_function: declaration
+  assignment_expression: irrelevant
+  attribute: reference
+  attribute_group: irrelevant
+  attribute_list: irrelevant
+  augmented_assignment_expression: irrelevant
+  base_clause: irrelevant
+  binary_expression: irrelevant
+  boolean: irrelevant
+  bottom_type: irrelevant
+  break_statement: irrelevant
+  by_ref: irrelevant
+  case_statement: irrelevant
+  cast_expression: irrelevant
+  cast_type: irrelevant
+  catch_clause: irrelevant
+  class_constant_access_expression: reference
+  class_declaration: declaration
+  class_interface_clause: irrelevant
+  clone_expression: irrelevant
+  colon_block: irrelevant
+  comment: irrelevant
+  compound_statement: irrelevant
+  conditional_expression: irrelevant
+  const_declaration: declaration
+  const_element: irrelevant
+  continue_statement: irrelevant
+  declaration_list: container
+  declare_directive: irrelevant
+  declare_statement: irrelevant
+  default_statement: irrelevant
+  disjunctive_normal_form_type: irrelevant
+  do_statement: irrelevant
+  dynamic_variable_name: irrelevant
+  echo_statement: irrelevant
+  else_clause: irrelevant
+  else_if_clause: irrelevant
+  empty_statement: irrelevant
+  encapsed_string: irrelevant
+  enum_case: declaration
+  enum_declaration: declaration
+  enum_declaration_list: container
+  error_suppression_expression: irrelevant
+  escape_sequence: irrelevant
+  exit_statement: irrelevant
+  expression_statement: irrelevant
+  final_modifier: irrelevant
+  finally_clause: irrelevant
+  float: irrelevant
+  for_statement: irrelevant
+  foreach_statement: irrelevant
+  formal_parameters: irrelevant
+  function_call_expression: call_site
+  function_definition: declaration
+  function_static_declaration: irrelevant
+  global_declaration: irrelevant
+  goto_statement: irrelevant
+  heredoc: irrelevant
+  heredoc_body: irrelevant
+  heredoc_end: irrelevant
+  heredoc_start: irrelevant
+  if_statement: irrelevant
+  include_expression: import
+  include_once_expression: import
+  integer: irrelevant
+  interface_declaration: declaration
+  intersection_type: irrelevant
+  list_literal: irrelevant
+  match_block: irrelevant
+  match_condition_list: irrelevant
+  match_conditional_expression: irrelevant
+  match_default_expression: irrelevant
+  match_expression: irrelevant
+  member_access_expression: reference
+  member_call_expression: call_site
+  method_declaration: declaration
+  name: irrelevant
+  named_label_statement: irrelevant
+  named_type: irrelevant
+  namespace_definition: container
+  namespace_name: irrelevant
+  namespace_use_clause: import
+  namespace_use_declaration: import
+  namespace_use_group: import
+  nowdoc: irrelevant
+  nowdoc_body: irrelevant
+  nowdoc_string: irrelevant
+  'null': irrelevant
+  nullsafe_member_access_expression: reference
+  nullsafe_member_call_expression: call_site
+  object_creation_expression: call_site
+  operation: irrelevant
+  optional_type: irrelevant
+  pair: irrelevant
+  parenthesized_expression: irrelevant
+  php_tag: irrelevant
+  primitive_type: irrelevant
+  print_intrinsic: irrelevant
+  program: container
+  property_declaration: declaration
+  property_element: irrelevant
+  property_hook: irrelevant
+  property_hook_list: irrelevant
+  property_promotion_parameter: declaration
+  qualified_name: reference
+  readonly_modifier: irrelevant
+  reference_assignment_expression: irrelevant
+  reference_modifier: irrelevant
+  relative_scope: reference
+  require_expression: import
+  require_once_expression: import
+  return_statement: irrelevant
+  scoped_call_expression: call_site
+  scoped_property_access_expression: reference
+  sentinel_error: irrelevant
+  sequence_expression: irrelevant
+  shell_command_expression: irrelevant
+  simple_parameter: irrelevant
+  static_modifier: irrelevant
+  static_variable_declaration: irrelevant
+  string: irrelevant
+  string_content: irrelevant
+  subscript_expression: irrelevant
+  switch_block: irrelevant
+  switch_statement: irrelevant
+  text: irrelevant
+  text_interpolation: irrelevant
+  throw_expression: irrelevant
+  trait_declaration: declaration
+  try_statement: irrelevant
+  type_list: irrelevant
+  unary_op_expression: irrelevant
+  union_type: irrelevant
+  unset_statement: irrelevant
+  update_expression: irrelevant
+  use_as_clause: import
+  use_declaration: reference
+  use_instead_of_clause: irrelevant
+  use_list: irrelevant
+  var_modifier: irrelevant
+  variable_name: irrelevant
+  variadic_parameter: irrelevant
+  variadic_placeholder: irrelevant
+  variadic_unpacking: irrelevant
+  visibility_modifier: irrelevant
+  while_statement: irrelevant
+  yield_expression: irrelevant
+unsupported: {}

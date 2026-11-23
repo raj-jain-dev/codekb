@@ -1,0 +1,262 @@
+language: cpp
+distribution: tree-sitter-cpp
+version: 0.23.4
+fields:
+- alternative
+- argument
+- arguments
+- assembly_code
+- base
+- body
+- captures
+- clobbers
+- condition
+- consequence
+- constraint
+- declarator
+- default_type
+- default_value
+- delimiter
+- designator
+- directive
+- end
+- field
+- filter
+- function
+- goto_labels
+- indices
+- initializer
+- input_operands
+- label
+- left
+- length
+- member
+- message
+- name
+- operand
+- operator
+- output_operands
+- parameters
+- path
+- pattern
+- placement
+- prefix
+- register
+- requirements
+- right
+- scope
+- size
+- start
+- symbol
+- template_parameters
+- type
+- update
+- value
+node_kinds:
+  abstract_array_declarator: irrelevant
+  abstract_function_declarator: irrelevant
+  abstract_parenthesized_declarator: irrelevant
+  abstract_pointer_declarator: irrelevant
+  abstract_reference_declarator: irrelevant
+  access_specifier: irrelevant
+  alias_declaration: declaration
+  alignas_qualifier: irrelevant
+  alignof_expression: irrelevant
+  argument_list: irrelevant
+  array_declarator: irrelevant
+  assignment_expression: irrelevant
+  attribute: irrelevant
+  attribute_declaration: irrelevant
+  attribute_specifier: irrelevant
+  attributed_declarator: irrelevant
+  attributed_statement: irrelevant
+  auto: irrelevant
+  base_class_clause: irrelevant
+  binary_expression: irrelevant
+  bitfield_clause: irrelevant
+  break_statement: irrelevant
+  call_expression: call_site
+  case_statement: irrelevant
+  cast_expression: irrelevant
+  catch_clause: irrelevant
+  char_literal: irrelevant
+  character: irrelevant
+  class_specifier: declaration
+  co_await_expression: irrelevant
+  co_return_statement: irrelevant
+  co_yield_statement: irrelevant
+  comma_expression: irrelevant
+  comment: irrelevant
+  compound_literal_expression: irrelevant
+  compound_requirement: irrelevant
+  compound_statement: irrelevant
+  concatenated_string: irrelevant
+  concept_definition: declaration
+  condition_clause: irrelevant
+  conditional_expression: irrelevant
+  constraint_conjunction: irrelevant
+  constraint_disjunction: irrelevant
+  continue_statement: irrelevant
+  declaration: declaration
+  declaration_list: container
+  decltype: irrelevant
+  default_method_clause: irrelevant
+  delete_expression: irrelevant
+  delete_method_clause: irrelevant
+  dependent_name: irrelevant
+  dependent_type: irrelevant
+  destructor_name: irrelevant
+  do_statement: irrelevant
+  else_clause: irrelevant
+  enum_specifier: declaration
+  enumerator: declaration
+  enumerator_list: irrelevant
+  escape_sequence: irrelevant
+  explicit_function_specifier: irrelevant
+  expression_statement: irrelevant
+  extension_expression: irrelevant
+  'false': irrelevant
+  field_declaration: declaration
+  field_declaration_list: container
+  field_designator: irrelevant
+  field_expression: reference
+  field_identifier: irrelevant
+  field_initializer: irrelevant
+  field_initializer_list: irrelevant
+  fold_expression: irrelevant
+  for_range_loop: irrelevant
+  for_statement: irrelevant
+  friend_declaration: declaration
+  function_declarator: irrelevant
+  function_definition: declaration
+  generic_expression: irrelevant
+  gnu_asm_clobber_list: irrelevant
+  gnu_asm_expression: irrelevant
+  gnu_asm_goto_list: irrelevant
+  gnu_asm_input_operand: irrelevant
+  gnu_asm_input_operand_list: irrelevant
+  gnu_asm_output_operand: irrelevant
+  gnu_asm_output_operand_list: irrelevant
+  gnu_asm_qualifier: irrelevant
+  goto_statement: irrelevant
+  identifier: irrelevant
+  if_statement: irrelevant
+  init_declarator: irrelevant
+  init_statement: irrelevant
+  initializer_list: irrelevant
+  initializer_pair: irrelevant
+  labeled_statement: irrelevant
+  lambda_capture_initializer: irrelevant
+  lambda_capture_specifier: irrelevant
+  lambda_default_capture: irrelevant
+  lambda_expression: declaration
+  linkage_specification: container
+  literal_suffix: irrelevant
+  ms_based_modifier: irrelevant
+  ms_call_modifier: irrelevant
+  ms_declspec_modifier: irrelevant
+  ms_pointer_modifier: irrelevant
+  ms_restrict_modifier: irrelevant
+  ms_signed_ptr_modifier: irrelevant
+  ms_unaligned_ptr_modifier: irrelevant
+  ms_unsigned_ptr_modifier: irrelevant
+  namespace_alias_definition: import
+  namespace_definition: container
+  namespace_identifier: irrelevant
+  nested_namespace_specifier: irrelevant
+  new_declarator: irrelevant
+  new_expression: call_site
+  noexcept: irrelevant
+  'null': irrelevant
+  number_literal: irrelevant
+  offsetof_expression: irrelevant
+  operator_cast: declaration
+  operator_name: irrelevant
+  optional_parameter_declaration: irrelevant
+  optional_type_parameter_declaration: irrelevant
+  parameter_declaration: irrelevant
+  parameter_list: irrelevant
+  parameter_pack_expansion: irrelevant
+  parenthesized_declarator: irrelevant
+  parenthesized_expression: irrelevant
+  placeholder_type_specifier: irrelevant
+  pointer_declarator: irrelevant
+  pointer_expression: irrelevant
+  pointer_type_declarator: irrelevant
+  preproc_arg: irrelevant
+  preproc_call: irrelevant
+  preproc_def: declaration
+  preproc_defined: irrelevant
+  preproc_directive: irrelevant
+  preproc_elif: container
+  preproc_elifdef: container
+  preproc_else: container
+  preproc_function_def: declaration
+  preproc_if: container
+  preproc_ifdef: container
+  preproc_include: import
+  preproc_params: irrelevant
+  primitive_type: irrelevant
+  pure_virtual_clause: irrelevant
+  qualified_identifier: reference
+  raw_string_content: irrelevant
+  raw_string_delimiter: irrelevant
+  raw_string_literal: irrelevant
+  ref_qualifier: irrelevant
+  reference_declarator: irrelevant
+  requirement_seq: irrelevant
+  requires_clause: irrelevant
+  requires_expression: irrelevant
+  return_statement: irrelevant
+  seh_except_clause: irrelevant
+  seh_finally_clause: irrelevant
+  seh_leave_statement: irrelevant
+  seh_try_statement: irrelevant
+  simple_requirement: irrelevant
+  sized_type_specifier: irrelevant
+  sizeof_expression: irrelevant
+  statement_identifier: irrelevant
+  static_assert_declaration: irrelevant
+  storage_class_specifier: irrelevant
+  string_content: irrelevant
+  string_literal: irrelevant
+  struct_specifier: declaration
+  structured_binding_declarator: irrelevant
+  subscript_argument_list: irrelevant
+  subscript_designator: irrelevant
+  subscript_expression: irrelevant
+  subscript_range_designator: irrelevant
+  switch_statement: irrelevant
+  system_lib_string: irrelevant
+  template_argument_list: irrelevant
+  template_declaration: container
+  template_function: reference
+  template_instantiation: irrelevant
+  template_method: reference
+  template_parameter_list: irrelevant
+  template_template_parameter_declaration: irrelevant
+  template_type: irrelevant
+  this: reference
+  throw_specifier: irrelevant
+  throw_statement: irrelevant
+  trailing_return_type: irrelevant
+  translation_unit: container
+  'true': irrelevant
+  try_statement: irrelevant
+  type_definition: declaration
+  type_descriptor: irrelevant
+  type_identifier: irrelevant
+  type_parameter_declaration: irrelevant
+  type_qualifier: irrelevant
+  type_requirement: irrelevant
+  unary_expression: irrelevant
+  union_specifier: declaration
+  update_expression: irrelevant
+  user_defined_literal: irrelevant
+  using_declaration: import
+  variadic_declarator: irrelevant
+  variadic_parameter_declaration: irrelevant
+  variadic_type_parameter_declaration: irrelevant
+  virtual_specifier: irrelevant
+  while_statement: irrelevant
+unsupported: {}

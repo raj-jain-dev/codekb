@@ -1,0 +1,247 @@
+language: dart
+distribution: tree-sitter-dart
+version: 0.1.0
+fields:
+- alternative
+- body
+- class
+- condition
+- consequence
+- first
+- init
+- interfaces
+- key
+- left
+- name
+- operator
+- parameters
+- representation
+- right
+- scope
+- second
+- superclass
+- type
+- type_parameters
+- update
+- value
+node_kinds:
+  abstract: irrelevant
+  additive_expression: irrelevant
+  additive_operator: irrelevant
+  annotation: reference
+  argument: irrelevant
+  argument_part: call_site
+  arguments: irrelevant
+  as_operator: irrelevant
+  assert_builtin: irrelevant
+  assert_statement: irrelevant
+  assertion: irrelevant
+  assertion_arguments: irrelevant
+  assignable_expression: irrelevant
+  assignment_expression: irrelevant
+  assignment_expression_without_cascade: irrelevant
+  await_expression: irrelevant
+  base: irrelevant
+  binary_operator: irrelevant
+  bitwise_and_expression: irrelevant
+  bitwise_operator: irrelevant
+  bitwise_or_expression: irrelevant
+  bitwise_xor_expression: irrelevant
+  block: container
+  break_builtin: irrelevant
+  break_statement: irrelevant
+  cascade_section: reference
+  cascade_selector: irrelevant
+  case_builtin: irrelevant
+  cast_pattern: irrelevant
+  catch_clause: irrelevant
+  catch_parameters: irrelevant
+  class_body: container
+  class_definition: declaration
+  combinator: irrelevant
+  comment: irrelevant
+  conditional_assignable_selector: reference
+  conditional_expression: irrelevant
+  configurable_uri: irrelevant
+  configuration_uri: irrelevant
+  configuration_uri_condition: irrelevant
+  const_builtin: irrelevant
+  const_object_expression: call_site
+  constant_constructor_signature: declaration
+  constant_pattern: irrelevant
+  constructor_invocation: call_site
+  constructor_param: irrelevant
+  constructor_signature: declaration
+  constructor_tearoff: irrelevant
+  continue_statement: irrelevant
+  decimal_floating_point_literal: irrelevant
+  decimal_integer_literal: irrelevant
+  declaration: irrelevant
+  do_statement: irrelevant
+  documentation_comment: irrelevant
+  dot_shorthand: irrelevant
+  dotted_identifier_list: irrelevant
+  empty_statement: irrelevant
+  enum_body: container
+  enum_constant: declaration
+  enum_declaration: declaration
+  equality_expression: irrelevant
+  equality_operator: irrelevant
+  escape_sequence: irrelevant
+  expression_statement: irrelevant
+  extension_body: container
+  extension_declaration: declaration
+  extension_type_declaration: declaration
+  factory_constructor_signature: declaration
+  'false': irrelevant
+  field_initializer: irrelevant
+  final_builtin: irrelevant
+  finally_clause: irrelevant
+  for_element: irrelevant
+  for_loop_parts: irrelevant
+  for_statement: irrelevant
+  formal_parameter: irrelevant
+  formal_parameter_list: irrelevant
+  function_body: irrelevant
+  function_expression: declaration
+  function_expression_body: irrelevant
+  function_signature: declaration
+  function_type: irrelevant
+  getter_signature: declaration
+  hex_integer_literal: irrelevant
+  identifier: irrelevant
+  identifier_dollar_escaped: irrelevant
+  identifier_list: irrelevant
+  if_element: irrelevant
+  if_null_expression: irrelevant
+  if_statement: irrelevant
+  import_or_export: import
+  import_specification: import
+  increment_operator: irrelevant
+  index_selector: irrelevant
+  inferred_type: irrelevant
+  initialized_identifier: irrelevant
+  initialized_identifier_list: irrelevant
+  initialized_variable_definition: declaration
+  initializer_list_entry: irrelevant
+  initializers: irrelevant
+  interface: irrelevant
+  interfaces: irrelevant
+  is_operator: irrelevant
+  label: irrelevant
+  labeled_statement: irrelevant
+  lambda_expression: declaration
+  library_export: import
+  library_import: import
+  library_name: import
+  list_literal: irrelevant
+  list_pattern: irrelevant
+  local_function_declaration: declaration
+  local_variable_declaration: declaration
+  logical_and_expression: irrelevant
+  logical_and_operator: irrelevant
+  logical_or_expression: irrelevant
+  logical_or_operator: irrelevant
+  map_pattern: irrelevant
+  method_signature: declaration
+  minus_operator: irrelevant
+  mixin: irrelevant
+  mixin_application: irrelevant
+  mixin_application_class: declaration
+  mixin_declaration: declaration
+  mixins: irrelevant
+  multiplicative_expression: irrelevant
+  multiplicative_operator: irrelevant
+  named_argument: irrelevant
+  named_parameter_types: irrelevant
+  negation_operator: irrelevant
+  new_expression: call_site
+  normal_parameter_type: irrelevant
+  null_assert_pattern: irrelevant
+  null_check_pattern: irrelevant
+  null_literal: irrelevant
+  nullable_selector: irrelevant
+  nullable_type: irrelevant
+  object_pattern: irrelevant
+  operator_signature: declaration
+  optional_formal_parameters: irrelevant
+  optional_parameter_types: irrelevant
+  optional_positional_parameter_types: irrelevant
+  pair: irrelevant
+  parameter_type_list: irrelevant
+  parenthesized_expression: irrelevant
+  part_directive: import
+  part_of_builtin: irrelevant
+  part_of_directive: import
+  pattern_assignment: irrelevant
+  pattern_variable_declaration: declaration
+  postfix_expression: irrelevant
+  postfix_operator: irrelevant
+  prefix_operator: irrelevant
+  program: container
+  qualified: irrelevant
+  record_field: irrelevant
+  record_literal: irrelevant
+  record_pattern: irrelevant
+  record_type: irrelevant
+  record_type_field: irrelevant
+  record_type_named_field: irrelevant
+  redirecting_factory_constructor_signature: declaration
+  redirection: irrelevant
+  relational_expression: irrelevant
+  relational_operator: irrelevant
+  representation_declaration: declaration
+  rest_pattern: irrelevant
+  rethrow_builtin: irrelevant
+  rethrow_expression: irrelevant
+  return_statement: irrelevant
+  scoped_identifier: reference
+  script_tag: irrelevant
+  sealed: irrelevant
+  selector: reference
+  set_or_map_literal: irrelevant
+  setter_signature: declaration
+  shift_expression: irrelevant
+  shift_operator: irrelevant
+  spread_element: irrelevant
+  static_final_declaration: declaration
+  static_final_declaration_list: irrelevant
+  string_literal: irrelevant
+  super: reference
+  super_formal_parameter: irrelevant
+  superclass: irrelevant
+  switch_block: irrelevant
+  switch_expression: irrelevant
+  switch_expression_case: irrelevant
+  switch_statement: irrelevant
+  switch_statement_case: irrelevant
+  switch_statement_default: irrelevant
+  symbol_literal: irrelevant
+  template_substitution: irrelevant
+  this: reference
+  throw_expression: irrelevant
+  throw_expression_without_cascade: irrelevant
+  tilde_operator: irrelevant
+  'true': irrelevant
+  try_statement: irrelevant
+  type_alias: declaration
+  type_arguments: irrelevant
+  type_bound: irrelevant
+  type_cast: irrelevant
+  type_cast_expression: irrelevant
+  type_identifier: irrelevant
+  type_parameter: irrelevant
+  type_parameters: irrelevant
+  type_test: irrelevant
+  type_test_expression: irrelevant
+  typed_identifier: irrelevant
+  unary_expression: irrelevant
+  unconditional_assignable_selector: reference
+  uri: irrelevant
+  uri_test: irrelevant
+  variable_pattern: irrelevant
+  void_type: irrelevant
+  while_statement: irrelevant
+  yield_each_statement: irrelevant
+  yield_statement: irrelevant
+unsupported: {}

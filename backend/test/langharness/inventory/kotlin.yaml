@@ -1,0 +1,128 @@
+language: kotlin
+distribution: tree-sitter-kotlin
+version: 1.1.0
+fields:
+- argument
+- condition
+- label
+- left
+- name
+- operator
+- right
+- type
+node_kinds:
+  annotated_expression: irrelevant
+  annotated_lambda: irrelevant
+  annotation: reference
+  anonymous_function: declaration
+  anonymous_initializer: container
+  as_expression: irrelevant
+  assignment: irrelevant
+  binary_expression: irrelevant
+  block: container
+  block_comment: irrelevant
+  call_expression: call_site
+  callable_reference: reference
+  catch_block: irrelevant
+  character_literal: irrelevant
+  class_body: container
+  class_declaration: declaration
+  class_modifier: irrelevant
+  class_parameter: declaration
+  class_parameters: irrelevant
+  collection_literal: irrelevant
+  companion_object: declaration
+  constructor_delegation_call: call_site
+  constructor_invocation: call_site
+  delegation_specifier: irrelevant
+  delegation_specifiers: irrelevant
+  do_while_statement: irrelevant
+  enum_class_body: container
+  enum_entry: declaration
+  escape_sequence: irrelevant
+  explicit_delegation: irrelevant
+  file_annotation: irrelevant
+  finally_block: irrelevant
+  float_literal: irrelevant
+  for_statement: irrelevant
+  function_body: irrelevant
+  function_declaration: declaration
+  function_modifier: irrelevant
+  function_type: irrelevant
+  function_type_parameters: irrelevant
+  function_value_parameters: irrelevant
+  getter: declaration
+  identifier: irrelevant
+  if_expression: irrelevant
+  import: import
+  in_expression: irrelevant
+  index_expression: irrelevant
+  infix_expression: irrelevant
+  inheritance_modifier: irrelevant
+  interpolation: irrelevant
+  is_expression: irrelevant
+  label: irrelevant
+  labeled_expression: irrelevant
+  lambda_literal: declaration
+  lambda_parameters: irrelevant
+  line_comment: irrelevant
+  member_modifier: irrelevant
+  modifiers: irrelevant
+  multi_variable_declaration: declaration
+  multiline_string_literal: irrelevant
+  navigation_expression: reference
+  non_nullable_type: irrelevant
+  nullable_type: irrelevant
+  number_literal: irrelevant
+  object_declaration: declaration
+  object_literal: declaration
+  package_header: container
+  parameter: irrelevant
+  parameter_modifier: irrelevant
+  parameter_modifiers: irrelevant
+  parenthesized_expression: irrelevant
+  parenthesized_type: irrelevant
+  platform_modifier: irrelevant
+  primary_constructor: declaration
+  property_declaration: declaration
+  property_delegate: irrelevant
+  property_modifier: irrelevant
+  qualified_identifier: reference
+  range_expression: irrelevant
+  range_test: irrelevant
+  reification_modifier: irrelevant
+  return_expression: irrelevant
+  secondary_constructor: declaration
+  setter: declaration
+  shebang: irrelevant
+  source_file: container
+  spread_expression: irrelevant
+  string_content: irrelevant
+  string_literal: irrelevant
+  super_expression: reference
+  this_expression: reference
+  throw_expression: irrelevant
+  try_expression: irrelevant
+  type_alias: declaration
+  type_arguments: irrelevant
+  type_constraint: irrelevant
+  type_constraints: irrelevant
+  type_modifiers: irrelevant
+  type_parameter: irrelevant
+  type_parameter_modifiers: irrelevant
+  type_parameters: irrelevant
+  type_projection: irrelevant
+  type_test: irrelevant
+  unary_expression: irrelevant
+  use_site_target: irrelevant
+  user_type: irrelevant
+  value_argument: irrelevant
+  value_arguments: irrelevant
+  variable_declaration: declaration
+  variance_modifier: irrelevant
+  visibility_modifier: irrelevant
+  when_entry: irrelevant
+  when_expression: irrelevant
+  when_subject: irrelevant
+  while_statement: irrelevant
+unsupported: {}

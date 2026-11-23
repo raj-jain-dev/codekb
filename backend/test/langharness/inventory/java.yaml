@@ -1,0 +1,188 @@
+language: java
+distribution: tree-sitter-java
+version: 0.23.5
+fields:
+- alternative
+- arguments
+- array
+- body
+- condition
+- consequence
+- constructor
+- declarator
+- dimensions
+- element
+- field
+- index
+- init
+- interfaces
+- key
+- left
+- modifiers
+- module
+- modules
+- name
+- object
+- operand
+- operator
+- package
+- parameters
+- pattern
+- permits
+- provided
+- provider
+- resources
+- right
+- scope
+- superclass
+- template_argument
+- template_processor
+- type
+- type_arguments
+- type_parameters
+- update
+- value
+node_kinds:
+  annotated_type: irrelevant
+  annotation: reference
+  annotation_argument_list: irrelevant
+  annotation_type_body: irrelevant
+  annotation_type_declaration: declaration
+  annotation_type_element_declaration: declaration
+  argument_list: irrelevant
+  array_access: irrelevant
+  array_creation_expression: irrelevant
+  array_initializer: irrelevant
+  array_type: irrelevant
+  assert_statement: irrelevant
+  assignment_expression: irrelevant
+  asterisk: irrelevant
+  binary_expression: irrelevant
+  binary_integer_literal: irrelevant
+  block: container
+  block_comment: irrelevant
+  boolean_type: irrelevant
+  break_statement: irrelevant
+  cast_expression: irrelevant
+  catch_clause: irrelevant
+  catch_formal_parameter: irrelevant
+  catch_type: irrelevant
+  character_literal: irrelevant
+  class_body: container
+  class_declaration: declaration
+  class_literal: irrelevant
+  compact_constructor_declaration: declaration
+  constant_declaration: declaration
+  constructor_body: irrelevant
+  constructor_declaration: declaration
+  continue_statement: irrelevant
+  decimal_floating_point_literal: irrelevant
+  decimal_integer_literal: irrelevant
+  dimensions: irrelevant
+  dimensions_expr: irrelevant
+  do_statement: irrelevant
+  element_value_array_initializer: irrelevant
+  element_value_pair: irrelevant
+  enhanced_for_statement: irrelevant
+  enum_body: container
+  enum_body_declarations: irrelevant
+  enum_constant: declaration
+  enum_declaration: declaration
+  escape_sequence: irrelevant
+  explicit_constructor_invocation: call_site
+  exports_module_directive: irrelevant
+  expression_statement: irrelevant
+  extends_interfaces: irrelevant
+  'false': irrelevant
+  field_access: reference
+  field_declaration: declaration
+  finally_clause: irrelevant
+  floating_point_type: irrelevant
+  for_statement: irrelevant
+  formal_parameter: irrelevant
+  formal_parameters: irrelevant
+  generic_type: irrelevant
+  guard: irrelevant
+  hex_floating_point_literal: irrelevant
+  hex_integer_literal: irrelevant
+  identifier: irrelevant
+  if_statement: irrelevant
+  import_declaration: import
+  inferred_parameters: irrelevant
+  instanceof_expression: irrelevant
+  integral_type: irrelevant
+  interface_body: container
+  interface_declaration: declaration
+  labeled_statement: irrelevant
+  lambda_expression: declaration
+  line_comment: irrelevant
+  local_variable_declaration: declaration
+  marker_annotation: reference
+  method_declaration: declaration
+  method_invocation: call_site
+  method_reference: reference
+  modifiers: irrelevant
+  module_body: container
+  module_declaration: container
+  multiline_string_fragment: irrelevant
+  null_literal: irrelevant
+  object_creation_expression: call_site
+  octal_integer_literal: irrelevant
+  opens_module_directive: irrelevant
+  package_declaration: container
+  parenthesized_expression: irrelevant
+  pattern: irrelevant
+  permits: irrelevant
+  program: container
+  provides_module_directive: irrelevant
+  receiver_parameter: irrelevant
+  record_declaration: declaration
+  record_pattern: irrelevant
+  record_pattern_body: irrelevant
+  record_pattern_component: irrelevant
+  requires_modifier: irrelevant
+  requires_module_directive: import
+  resource: irrelevant
+  resource_specification: irrelevant
+  return_statement: irrelevant
+  scoped_identifier: reference
+  scoped_type_identifier: irrelevant
+  spread_parameter: irrelevant
+  static_initializer: container
+  string_fragment: irrelevant
+  string_interpolation: irrelevant
+  string_literal: irrelevant
+  super: reference
+  super_interfaces: irrelevant
+  superclass: irrelevant
+  switch_block: irrelevant
+  switch_block_statement_group: irrelevant
+  switch_expression: irrelevant
+  switch_label: irrelevant
+  switch_rule: irrelevant
+  synchronized_statement: irrelevant
+  template_expression: irrelevant
+  ternary_expression: irrelevant
+  this: reference
+  throw_statement: irrelevant
+  throws: irrelevant
+  'true': irrelevant
+  try_statement: irrelevant
+  try_with_resources_statement: irrelevant
+  type_arguments: irrelevant
+  type_bound: irrelevant
+  type_identifier: irrelevant
+  type_list: irrelevant
+  type_parameter: irrelevant
+  type_parameters: irrelevant
+  type_pattern: irrelevant
+  unary_expression: irrelevant
+  underscore_pattern: irrelevant
+  update_expression: irrelevant
+  uses_module_directive: irrelevant
+  variable_declarator: irrelevant
+  void_type: irrelevant
+  while_statement: irrelevant
+  wildcard: irrelevant
+  yield_statement: irrelevant
+unsupported: {}

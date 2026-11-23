@@ -1,0 +1,148 @@
+language: go
+distribution: tree-sitter-go
+version: 0.25.0
+fields:
+- alias
+- alternative
+- arguments
+- body
+- capacity
+- channel
+- communication
+- condition
+- consequence
+- element
+- end
+- field
+- function
+- index
+- initializer
+- key
+- label
+- left
+- length
+- name
+- operand
+- operator
+- package
+- parameters
+- path
+- receiver
+- result
+- right
+- start
+- tag
+- type
+- type_arguments
+- type_parameters
+- update
+- value
+node_kinds:
+  argument_list: irrelevant
+  array_type: irrelevant
+  assignment_statement: irrelevant
+  binary_expression: irrelevant
+  blank_identifier: irrelevant
+  block: container
+  break_statement: irrelevant
+  call_expression: call_site
+  channel_type: irrelevant
+  comment: irrelevant
+  communication_case: irrelevant
+  composite_literal: call_site
+  const_declaration: declaration
+  const_spec: declaration
+  continue_statement: irrelevant
+  dec_statement: irrelevant
+  default_case: irrelevant
+  defer_statement: irrelevant
+  dot: irrelevant
+  empty_statement: irrelevant
+  escape_sequence: irrelevant
+  expression_case: irrelevant
+  expression_list: irrelevant
+  expression_statement: irrelevant
+  expression_switch_statement: irrelevant
+  fallthrough_statement: irrelevant
+  'false': irrelevant
+  field_declaration: declaration
+  field_declaration_list: irrelevant
+  field_identifier: irrelevant
+  float_literal: irrelevant
+  for_clause: irrelevant
+  for_statement: irrelevant
+  func_literal: declaration
+  function_declaration: declaration
+  function_type: irrelevant
+  generic_type: irrelevant
+  go_statement: irrelevant
+  goto_statement: irrelevant
+  identifier: irrelevant
+  if_statement: irrelevant
+  imaginary_literal: irrelevant
+  implicit_length_array_type: irrelevant
+  import_declaration: import
+  import_spec: import
+  import_spec_list: import
+  inc_statement: irrelevant
+  index_expression: irrelevant
+  int_literal: irrelevant
+  interface_type: irrelevant
+  interpreted_string_literal: irrelevant
+  interpreted_string_literal_content: irrelevant
+  iota: irrelevant
+  keyed_element: irrelevant
+  label_name: irrelevant
+  labeled_statement: irrelevant
+  literal_element: irrelevant
+  literal_value: irrelevant
+  map_type: irrelevant
+  method_declaration: declaration
+  method_elem: declaration
+  negated_type: irrelevant
+  nil: irrelevant
+  package_clause: container
+  package_identifier: irrelevant
+  parameter_declaration: irrelevant
+  parameter_list: irrelevant
+  parenthesized_expression: irrelevant
+  parenthesized_type: irrelevant
+  pointer_type: irrelevant
+  qualified_type: irrelevant
+  range_clause: irrelevant
+  raw_string_literal: irrelevant
+  raw_string_literal_content: irrelevant
+  receive_statement: irrelevant
+  return_statement: irrelevant
+  rune_literal: irrelevant
+  select_statement: irrelevant
+  selector_expression: reference
+  send_statement: irrelevant
+  short_var_declaration: declaration
+  slice_expression: irrelevant
+  slice_type: irrelevant
+  source_file: container
+  statement_list: irrelevant
+  struct_type: irrelevant
+  'true': irrelevant
+  type_alias: declaration
+  type_arguments: irrelevant
+  type_assertion_expression: irrelevant
+  type_case: irrelevant
+  type_constraint: irrelevant
+  type_conversion_expression: irrelevant
+  type_declaration: declaration
+  type_elem: irrelevant
+  type_identifier: irrelevant
+  type_instantiation_expression: irrelevant
+  type_parameter_declaration: irrelevant
+  type_parameter_list: irrelevant
+  type_spec: declaration
+  type_switch_statement: irrelevant
+  unary_expression: irrelevant
+  var_declaration: declaration
+  var_spec: declaration
+  var_spec_list: irrelevant
+  variadic_argument: irrelevant
+  variadic_parameter_declaration: irrelevant
+unsupported: {}

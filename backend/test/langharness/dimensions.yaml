@@ -1,0 +1,102 @@
+dimensions:
+  DIM-ID-1: Same symbol name in two files with the same stem in different directories
+  DIM-ID-2: Same symbol in different packages, namespaces or modules
+  DIM-ID-3: Same method name in two classes in one file
+  DIM-ID-4: Overloads by arity, by parameter type, and by generic parameter
+  DIM-ID-5: Same name nested at different depths
+  DIM-ID-6: Several anonymous functions, lambdas or arrow functions in one scope
+  DIM-ID-7: Receiver or extension functions on different types
+  DIM-ID-8: Partial or reopened declarations
+  DIM-ID-9: Conditional or repeated definitions
+  DIM-ID-10: Same input gives the same IDs across runs
+  DIM-K-1: Every declaration form, at top level
+  DIM-K-2: Declaration forms nested in a class, inner class, function, namespace or impl block
+  DIM-K-3: Declarations inside conditionals, try, and preprocessor blocks
+  DIM-K-4: Locals, parameters and destructured bindings do not become components
+  DIM-K-5: Kind fidelity (interface, enum, struct, constructor, accessor)
+  DIM-K-6: Names come from the name field, not a neighboring identifier
+  DIM-CALL-1: Bare call to a function in the same file, the same package, and another file
+  DIM-CALL-2: self/this call, including when another class has a same-named method
+  DIM-CALL-3: super/base/parent call
+  DIM-CALL-4: Static or qualified call
+  DIM-CALL-5: Call through an import alias, module object, wildcard import or re-export
+  DIM-CALL-6: Call on a typed field, parameter, local or injected dependency
+  DIM-CALL-7: Constructor calls
+  DIM-CALL-8: Calls from constructors, accessors, initializers and decorators
+  DIM-CALL-9: Calls from lambdas, callbacks, nested functions and JSX, attributed to the right component
+  DIM-CALL-10: Calls inside macro arguments and string interpolation
+  DIM-CALL-11: Chained calls and calls on call results
+  DIM-CALL-12: Name shadowing by a local, parameter or import
+  DIM-CALL-13: Calls to external symbols that share a name with a repo component produce no edge
+  DIM-CALL-14: Visibility (file-static, private, unexported)
+  DIM-CALL-15: Recursion and mutual recursion
+  DIM-ENC-1: UTF-8 with and without BOM, Latin-1, Windows-1252, UTF-16 with BOM
+  DIM-ENC-2: CRLF, CR-only and mixed line endings
+  DIM-ENC-3: Non-ASCII identifiers and file names
+  DIM-ENC-4: Empty file, comment-only file, imports-only file
+
+not_applicable:
+  go:
+    DIM-ID-4: Go has no overloading.
+    DIM-ID-8: Go has no partial or reopened declarations.
+    DIM-CALL-3: Go has no inheritance or super calls.
+    DIM-CALL-10: Go has no macros.
+  python:
+    DIM-ID-4: Python has no overloading; typing.overload stubs are covered under DIM-ID-9.
+    DIM-ID-7: Python has no receiver or extension functions.
+    DIM-CALL-10: Python has no macros.
+  javascript:
+    DIM-ID-4: JavaScript has no overloading.
+    DIM-ID-7: JavaScript has no extension functions.
+    DIM-CALL-10: JavaScript has no macros.
+  typescript:
+    DIM-ID-7: TypeScript has no extension functions.
+    DIM-CALL-10: TypeScript has no macros.
+  java:
+    DIM-ID-7: Java has no extension functions.
+    DIM-ID-8: Java has no partial classes.
+    DIM-CALL-10: Java has no macros.
+  kotlin:
+    DIM-CALL-10: Kotlin has no macros.
+  csharp:
+    DIM-CALL-10: C# has no macros.
+  rust:
+    DIM-ID-4: Rust has no overloading.
+    DIM-CALL-3: Rust has no inheritance or super calls.
+  c:
+    DIM-ID-4: C has no overloading.
+    DIM-ID-6: C has no anonymous functions or lambdas.
+    DIM-CALL-5: C has no import aliases or module objects.
+    DIM-CALL-7: C has no constructors.
+    DIM-CALL-8: C has no constructors, accessors or decorators.
+    DIM-ID-7: C has no receiver or extension functions.
+    DIM-ID-8: C has no partial declarations.
+    DIM-CALL-2: C has no self or this.
+    DIM-CALL-3: C has no inheritance.
+  cpp:
+    DIM-ID-7: C++ has no extension functions.
+  php:
+    DIM-ID-4: PHP has no overloading.
+    DIM-ID-7: PHP has no extension functions.
+    DIM-CALL-10: PHP has no macros.
+  ruby:
+    DIM-ID-4: Ruby has no overloading.
+    DIM-CALL-10: Ruby has no macros.
+  terraform:
+    DIM-ID-4: Terraform has no functions to overload.
+    DIM-ID-5: Terraform blocks do not nest into named scopes.
+    DIM-ID-6: Terraform has no anonymous functions.
+    DIM-ID-7: Terraform has no receiver functions.
+    DIM-ID-8: Terraform has no partial declarations.
+    DIM-CALL-2: Terraform has no self or this.
+    DIM-CALL-3: Terraform has no inheritance.
+    DIM-CALL-7: Terraform has no constructors.
+    DIM-CALL-8: Terraform has no constructors or accessors.
+    DIM-CALL-9: Terraform has no lambdas or callbacks.
+    DIM-CALL-10: Terraform has no macros.
+    DIM-CALL-11: Terraform references are not chained calls.
+    DIM-CALL-14: Terraform has no visibility modifiers.
+    DIM-CALL-15: Terraform does not allow recursive references.
+  dart:
+    DIM-ID-4: Dart has no overloading.
+    DIM-CALL-10: Dart has no macros in the supported grammar.

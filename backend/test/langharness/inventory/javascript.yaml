@@ -1,0 +1,156 @@
+language: javascript
+distribution: tree-sitter-javascript
+version: 0.25.0
+fields:
+- alias
+- alternative
+- argument
+- arguments
+- attribute
+- body
+- close_tag
+- condition
+- consequence
+- constructor
+- declaration
+- decorator
+- finalizer
+- flags
+- function
+- handler
+- increment
+- index
+- initializer
+- key
+- kind
+- label
+- left
+- member
+- name
+- object
+- open_tag
+- operator
+- optional_chain
+- parameter
+- parameters
+- pattern
+- property
+- right
+- source
+- value
+node_kinds:
+  arguments: irrelevant
+  array: irrelevant
+  array_pattern: irrelevant
+  arrow_function: declaration
+  assignment_expression: declaration
+  assignment_pattern: irrelevant
+  augmented_assignment_expression: irrelevant
+  await_expression: irrelevant
+  binary_expression: irrelevant
+  break_statement: irrelevant
+  call_expression: call_site
+  catch_clause: irrelevant
+  class: declaration
+  class_body: container
+  class_declaration: declaration
+  class_heritage: irrelevant
+  class_static_block: container
+  comment: irrelevant
+  computed_property_name: irrelevant
+  continue_statement: irrelevant
+  debugger_statement: irrelevant
+  decorator: call_site
+  do_statement: irrelevant
+  else_clause: irrelevant
+  empty_statement: irrelevant
+  escape_sequence: irrelevant
+  export_clause: import
+  export_specifier: irrelevant
+  export_statement: container
+  expression_statement: irrelevant
+  'false': irrelevant
+  field_definition: declaration
+  finally_clause: irrelevant
+  for_in_statement: irrelevant
+  for_statement: irrelevant
+  formal_parameters: irrelevant
+  function_declaration: declaration
+  function_expression: declaration
+  generator_function: declaration
+  generator_function_declaration: declaration
+  hash_bang_line: irrelevant
+  html_character_reference: irrelevant
+  html_comment: irrelevant
+  identifier: irrelevant
+  if_statement: irrelevant
+  import: import
+  import_attribute: import
+  import_clause: import
+  import_specifier: import
+  import_statement: import
+  jsx_attribute: irrelevant
+  jsx_closing_element: irrelevant
+  jsx_element: irrelevant
+  jsx_expression: container
+  jsx_namespace_name: irrelevant
+  jsx_opening_element: irrelevant
+  jsx_self_closing_element: irrelevant
+  jsx_text: irrelevant
+  labeled_statement: irrelevant
+  lexical_declaration: declaration
+  member_expression: reference
+  meta_property: irrelevant
+  method_definition: declaration
+  named_imports: import
+  namespace_export: irrelevant
+  namespace_import: import
+  new_expression: call_site
+  'null': irrelevant
+  number: irrelevant
+  object: irrelevant
+  object_assignment_pattern: irrelevant
+  object_pattern: irrelevant
+  optional_chain: irrelevant
+  pair: declaration
+  pair_pattern: irrelevant
+  parenthesized_expression: irrelevant
+  private_property_identifier: irrelevant
+  program: container
+  property_identifier: irrelevant
+  regex: irrelevant
+  regex_flags: irrelevant
+  regex_pattern: irrelevant
+  rest_pattern: irrelevant
+  return_statement: irrelevant
+  sequence_expression: irrelevant
+  shorthand_property_identifier: irrelevant
+  shorthand_property_identifier_pattern: irrelevant
+  spread_element: irrelevant
+  statement_block: irrelevant
+  statement_identifier: irrelevant
+  string: irrelevant
+  string_fragment: irrelevant
+  subscript_expression: reference
+  super: reference
+  switch_body: irrelevant
+  switch_case: irrelevant
+  switch_default: irrelevant
+  switch_statement: irrelevant
+  template_string: irrelevant
+  template_substitution: irrelevant
+  ternary_expression: irrelevant
+  this: reference
+  throw_statement: irrelevant
+  'true': irrelevant
+  try_statement: irrelevant
+  unary_expression: irrelevant
+  undefined: irrelevant
+  update_expression: irrelevant
+  using_declaration: declaration
+  variable_declaration: declaration
+  variable_declarator: irrelevant
+  while_statement: irrelevant
+  with_statement: irrelevant
+  yield_expression: irrelevant
+unsupported: {}

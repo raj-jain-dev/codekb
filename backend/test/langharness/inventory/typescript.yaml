@@ -1,0 +1,223 @@
+language: typescript
+distribution: tree-sitter-typescript
+version: 0.23.2
+fields:
+- alias
+- alternative
+- argument
+- arguments
+- body
+- condition
+- consequence
+- constraint
+- constructor
+- declaration
+- decorator
+- finalizer
+- flags
+- function
+- handler
+- increment
+- index
+- index_type
+- initializer
+- key
+- kind
+- label
+- left
+- module
+- name
+- object
+- operator
+- optional_chain
+- parameter
+- parameters
+- pattern
+- property
+- return_type
+- right
+- sign
+- source
+- type
+- type_arguments
+- type_parameters
+- value
+node_kinds:
+  abstract_class_declaration: declaration
+  abstract_method_signature: declaration
+  accessibility_modifier: irrelevant
+  adding_type_annotation: irrelevant
+  ambient_declaration: container
+  arguments: irrelevant
+  array: irrelevant
+  array_pattern: irrelevant
+  array_type: irrelevant
+  arrow_function: declaration
+  as_expression: irrelevant
+  asserts: irrelevant
+  asserts_annotation: irrelevant
+  assignment_expression: declaration
+  assignment_pattern: irrelevant
+  augmented_assignment_expression: irrelevant
+  await_expression: irrelevant
+  binary_expression: irrelevant
+  break_statement: irrelevant
+  call_expression: call_site
+  call_signature: declaration
+  catch_clause: irrelevant
+  class: declaration
+  class_body: container
+  class_declaration: declaration
+  class_heritage: irrelevant
+  class_static_block: container
+  comment: irrelevant
+  computed_property_name: irrelevant
+  conditional_type: irrelevant
+  constraint: irrelevant
+  construct_signature: declaration
+  constructor_type: irrelevant
+  continue_statement: irrelevant
+  debugger_statement: irrelevant
+  decorator: call_site
+  default_type: irrelevant
+  do_statement: irrelevant
+  else_clause: irrelevant
+  empty_statement: irrelevant
+  enum_assignment: declaration
+  enum_body: container
+  enum_declaration: declaration
+  escape_sequence: irrelevant
+  existential_type: irrelevant
+  export_clause: import
+  export_specifier: irrelevant
+  export_statement: container
+  expression_statement: irrelevant
+  extends_clause: irrelevant
+  extends_type_clause: irrelevant
+  'false': irrelevant
+  finally_clause: irrelevant
+  flow_maybe_type: irrelevant
+  for_in_statement: irrelevant
+  for_statement: irrelevant
+  formal_parameters: irrelevant
+  function_declaration: declaration
+  function_expression: declaration
+  function_signature: declaration
+  function_type: irrelevant
+  generator_function: declaration
+  generator_function_declaration: declaration
+  generic_type: irrelevant
+  hash_bang_line: irrelevant
+  html_comment: irrelevant
+  identifier: irrelevant
+  if_statement: irrelevant
+  implements_clause: irrelevant
+  import: import
+  import_alias: import
+  import_attribute: import
+  import_clause: import
+  import_require_clause: import
+  import_specifier: import
+  import_statement: import
+  index_signature: irrelevant
+  index_type_query: irrelevant
+  infer_type: irrelevant
+  instantiation_expression: irrelevant
+  interface_body: container
+  interface_declaration: declaration
+  internal_module: container
+  intersection_type: irrelevant
+  jsx_text: irrelevant
+  labeled_statement: irrelevant
+  lexical_declaration: declaration
+  literal_type: irrelevant
+  lookup_type: irrelevant
+  mapped_type_clause: irrelevant
+  member_expression: reference
+  meta_property: irrelevant
+  method_definition: declaration
+  method_signature: declaration
+  module: container
+  named_imports: import
+  namespace_export: irrelevant
+  namespace_import: import
+  nested_identifier: irrelevant
+  nested_type_identifier: irrelevant
+  new_expression: call_site
+  non_null_expression: irrelevant
+  'null': irrelevant
+  number: irrelevant
+  object: irrelevant
+  object_assignment_pattern: irrelevant
+  object_pattern: irrelevant
+  object_type: irrelevant
+  omitting_type_annotation: irrelevant
+  opting_type_annotation: irrelevant
+  optional_chain: irrelevant
+  optional_parameter: irrelevant
+  optional_type: irrelevant
+  override_modifier: irrelevant
+  pair: declaration
+  pair_pattern: irrelevant
+  parenthesized_expression: irrelevant
+  parenthesized_type: irrelevant
+  predefined_type: irrelevant
+  private_property_identifier: irrelevant
+  program: container
+  property_identifier: irrelevant
+  property_signature: declaration
+  public_field_definition: declaration
+  readonly_type: irrelevant
+  regex: irrelevant
+  regex_flags: irrelevant
+  regex_pattern: irrelevant
+  required_parameter: irrelevant
+  rest_pattern: irrelevant
+  rest_type: irrelevant
+  return_statement: irrelevant
+  satisfies_expression: irrelevant
+  sequence_expression: irrelevant
+  shorthand_property_identifier: irrelevant
+  shorthand_property_identifier_pattern: irrelevant
+  spread_element: irrelevant
+  statement_block: irrelevant
+  statement_identifier: irrelevant
+  string: irrelevant
+  string_fragment: irrelevant
+  subscript_expression: reference
+  super: reference
+  switch_body: irrelevant
+  switch_case: irrelevant
+  switch_default: irrelevant
+  switch_statement: irrelevant
+  template_literal_type: irrelevant
+  template_string: irrelevant
+  template_substitution: irrelevant
+  template_type: irrelevant
+  ternary_expression: irrelevant
+  this: reference
+  this_type: irrelevant
+  throw_statement: irrelevant
+  'true': irrelevant
+  try_statement: irrelevant
+  tuple_type: irrelevant
+  type_alias_declaration: declaration
+  type_annotation: irrelevant
+  type_arguments: irrelevant
+  type_assertion: irrelevant
+  type_identifier: irrelevant
+  type_parameter: irrelevant
+  type_parameters: irrelevant
+  type_predicate: irrelevant
+  type_predicate_annotation: irrelevant
+  type_query: irrelevant
+  unary_expression: irrelevant
+  undefined: irrelevant
+  union_type: irrelevant
+  update_expression: irrelevant
+  variable_declaration: declaration
+  variable_declarator: irrelevant
+  while_statement: irrelevant
+  with_statement: irrelevant
+  yield_expression: irrelevant
+unsupported: {}

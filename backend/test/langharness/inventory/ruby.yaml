@@ -1,0 +1,172 @@
+language: ruby
+distribution: tree-sitter-ruby
+version: 0.23.1
+fields:
+- alias
+- alternative
+- alternatives
+- arguments
+- begin
+- block
+- body
+- class
+- clauses
+- condition
+- consequence
+- else
+- end
+- exceptions
+- guard
+- handler
+- key
+- left
+- locals
+- method
+- name
+- object
+- operand
+- operator
+- parameters
+- pattern
+- receiver
+- right
+- scope
+- superclass
+- value
+- variable
+node_kinds:
+  alias: declaration
+  alternative_pattern: irrelevant
+  argument_list: irrelevant
+  array: irrelevant
+  array_pattern: irrelevant
+  as_pattern: irrelevant
+  assignment: declaration
+  bare_string: irrelevant
+  bare_symbol: irrelevant
+  begin: irrelevant
+  begin_block: irrelevant
+  binary: irrelevant
+  block: container
+  block_argument: irrelevant
+  block_body: irrelevant
+  block_parameter: irrelevant
+  block_parameters: irrelevant
+  body_statement: irrelevant
+  break: irrelevant
+  call: call_site
+  case: irrelevant
+  case_match: irrelevant
+  chained_string: irrelevant
+  character: irrelevant
+  class: declaration
+  class_variable: irrelevant
+  comment: irrelevant
+  complex: irrelevant
+  conditional: irrelevant
+  constant: irrelevant
+  delimited_symbol: irrelevant
+  destructured_left_assignment: irrelevant
+  destructured_parameter: irrelevant
+  do: irrelevant
+  do_block: container
+  element_reference: irrelevant
+  else: irrelevant
+  elsif: irrelevant
+  empty_statement: irrelevant
+  encoding: irrelevant
+  end_block: irrelevant
+  ensure: irrelevant
+  escape_sequence: irrelevant
+  exception_variable: irrelevant
+  exceptions: irrelevant
+  expression_reference_pattern: irrelevant
+  'false': irrelevant
+  file: irrelevant
+  find_pattern: irrelevant
+  float: irrelevant
+  for: irrelevant
+  forward_argument: irrelevant
+  forward_parameter: irrelevant
+  global_variable: irrelevant
+  hash: irrelevant
+  hash_key_symbol: irrelevant
+  hash_pattern: irrelevant
+  hash_splat_argument: irrelevant
+  hash_splat_nil: irrelevant
+  hash_splat_parameter: irrelevant
+  heredoc_beginning: irrelevant
+  heredoc_body: irrelevant
+  heredoc_content: irrelevant
+  heredoc_end: irrelevant
+  identifier: irrelevant
+  if: irrelevant
+  if_guard: irrelevant
+  if_modifier: irrelevant
+  in: irrelevant
+  in_clause: irrelevant
+  instance_variable: irrelevant
+  integer: irrelevant
+  interpolation: irrelevant
+  keyword_parameter: irrelevant
+  keyword_pattern: irrelevant
+  lambda: declaration
+  lambda_parameters: irrelevant
+  left_assignment_list: irrelevant
+  line: irrelevant
+  match_pattern: irrelevant
+  method: declaration
+  method_parameters: irrelevant
+  module: declaration
+  next: irrelevant
+  nil: irrelevant
+  operator: irrelevant
+  operator_assignment: irrelevant
+  optional_parameter: irrelevant
+  pair: irrelevant
+  parenthesized_pattern: irrelevant
+  parenthesized_statements: irrelevant
+  pattern: irrelevant
+  program: container
+  range: irrelevant
+  rational: irrelevant
+  redo: irrelevant
+  regex: irrelevant
+  rescue: irrelevant
+  rescue_modifier: irrelevant
+  rest_assignment: irrelevant
+  retry: irrelevant
+  return: irrelevant
+  right_assignment_list: irrelevant
+  scope_resolution: reference
+  self: reference
+  setter: irrelevant
+  simple_symbol: irrelevant
+  singleton_class: container
+  singleton_method: declaration
+  splat_argument: irrelevant
+  splat_parameter: irrelevant
+  string: irrelevant
+  string_array: irrelevant
+  string_content: irrelevant
+  subshell: irrelevant
+  super: reference
+  superclass: irrelevant
+  symbol_array: irrelevant
+  test_pattern: irrelevant
+  then: irrelevant
+  'true': irrelevant
+  unary: irrelevant
+  undef: irrelevant
+  uninterpreted: irrelevant
+  unless: irrelevant
+  unless_guard: irrelevant
+  unless_modifier: irrelevant
+  until: irrelevant
+  until_modifier: irrelevant
+  variable_reference_pattern: irrelevant
+  when: irrelevant
+  while: irrelevant
+  while_modifier: irrelevant
+  yield: irrelevant
+unsupported: {}

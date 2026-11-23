@@ -1,0 +1,200 @@
+language: rust
+distribution: tree-sitter-rust
+version: 0.24.2
+fields:
+- alias
+- alternative
+- argument
+- arguments
+- body
+- bounds
+- condition
+- consequence
+- default_type
+- doc
+- element
+- field
+- function
+- inner
+- left
+- length
+- list
+- macro
+- name
+- operator
+- outer
+- parameters
+- path
+- pattern
+- return_type
+- right
+- trait
+- type
+- type_arguments
+- type_parameters
+- value
+node_kinds:
+  abstract_type: irrelevant
+  arguments: irrelevant
+  array_expression: irrelevant
+  array_type: irrelevant
+  assignment_expression: irrelevant
+  associated_type: declaration
+  async_block: irrelevant
+  attribute: irrelevant
+  attribute_item: reference
+  await_expression: irrelevant
+  base_field_initializer: irrelevant
+  binary_expression: irrelevant
+  block: container
+  block_comment: irrelevant
+  boolean_literal: irrelevant
+  bounded_type: irrelevant
+  bracketed_type: irrelevant
+  break_expression: irrelevant
+  call_expression: call_site
+  captured_pattern: irrelevant
+  char_literal: irrelevant
+  closure_expression: declaration
+  closure_parameters: irrelevant
+  compound_assignment_expr: irrelevant
+  const_block: irrelevant
+  const_item: declaration
+  const_parameter: irrelevant
+  continue_expression: irrelevant
+  crate: reference
+  declaration_list: container
+  doc_comment: irrelevant
+  dynamic_type: irrelevant
+  else_clause: irrelevant
+  empty_statement: irrelevant
+  enum_item: declaration
+  enum_variant: declaration
+  enum_variant_list: irrelevant
+  escape_sequence: irrelevant
+  expression_statement: irrelevant
+  extern_crate_declaration: import
+  extern_modifier: irrelevant
+  field_declaration: declaration
+  field_declaration_list: irrelevant
+  field_expression: reference
+  field_identifier: irrelevant
+  field_initializer: irrelevant
+  field_initializer_list: irrelevant
+  field_pattern: irrelevant
+  float_literal: irrelevant
+  for_expression: irrelevant
+  for_lifetimes: irrelevant
+  foreign_mod_item: container
+  fragment_specifier: irrelevant
+  function_item: declaration
+  function_modifiers: irrelevant
+  function_signature_item: declaration
+  function_type: irrelevant
+  gen_block: irrelevant
+  generic_function: reference
+  generic_pattern: irrelevant
+  generic_type: irrelevant
+  generic_type_with_turbofish: irrelevant
+  higher_ranked_trait_bound: irrelevant
+  identifier: irrelevant
+  if_expression: irrelevant
+  impl_item: container
+  index_expression: irrelevant
+  inner_attribute_item: irrelevant
+  inner_doc_comment_marker: irrelevant
+  integer_literal: irrelevant
+  label: irrelevant
+  let_chain: irrelevant
+  let_condition: irrelevant
+  let_declaration: declaration
+  lifetime: irrelevant
+  lifetime_parameter: irrelevant
+  line_comment: irrelevant
+  loop_expression: irrelevant
+  macro_definition: declaration
+  macro_invocation: call_site
+  macro_rule: irrelevant
+  match_arm: irrelevant
+  match_block: irrelevant
+  match_expression: irrelevant
+  match_pattern: irrelevant
+  metavariable: irrelevant
+  mod_item: container
+  mut_pattern: irrelevant
+  mutable_specifier: irrelevant
+  negative_literal: irrelevant
+  never_type: irrelevant
+  or_pattern: irrelevant
+  ordered_field_declaration_list: irrelevant
+  outer_doc_comment_marker: irrelevant
+  parameter: irrelevant
+  parameters: irrelevant
+  parenthesized_expression: irrelevant
+  pointer_type: irrelevant
+  primitive_type: irrelevant
+  qualified_type: irrelevant
+  range_expression: irrelevant
+  range_pattern: irrelevant
+  raw_string_literal: irrelevant
+  ref_pattern: irrelevant
+  reference_expression: irrelevant
+  reference_pattern: irrelevant
+  reference_type: irrelevant
+  remaining_field_pattern: irrelevant
+  removed_trait_bound: irrelevant
+  return_expression: irrelevant
+  scoped_identifier: reference
+  scoped_type_identifier: irrelevant
+  scoped_use_list: import
+  self: reference
+  self_parameter: irrelevant
+  shebang: irrelevant
+  shorthand_field_identifier: irrelevant
+  shorthand_field_initializer: irrelevant
+  slice_pattern: irrelevant
+  source_file: container
+  static_item: declaration
+  string_content: irrelevant
+  string_literal: irrelevant
+  struct_expression: call_site
+  struct_item: declaration
+  struct_pattern: irrelevant
+  super: reference
+  token_binding_pattern: irrelevant
+  token_repetition: irrelevant
+  token_repetition_pattern: irrelevant
+  token_tree: irrelevant
+  token_tree_pattern: irrelevant
+  trait_bounds: irrelevant
+  trait_item: declaration
+  try_block: irrelevant
+  try_expression: irrelevant
+  tuple_expression: irrelevant
+  tuple_pattern: irrelevant
+  tuple_struct_pattern: irrelevant
+  tuple_type: irrelevant
+  type_arguments: irrelevant
+  type_binding: irrelevant
+  type_cast_expression: irrelevant
+  type_identifier: irrelevant
+  type_item: declaration
+  type_parameter: irrelevant
+  type_parameters: irrelevant
+  unary_expression: irrelevant
+  union_item: declaration
+  unit_expression: irrelevant
+  unit_type: irrelevant
+  unsafe_block: irrelevant
+  use_as_clause: import
+  use_bounds: irrelevant
+  use_declaration: import
+  use_list: import
+  use_wildcard: import
+  variadic_parameter: irrelevant
+  visibility_modifier: irrelevant
+  where_clause: irrelevant
+  where_predicate: irrelevant
+  while_expression: irrelevant
+  yield_expression: irrelevant
+unsupported: {}

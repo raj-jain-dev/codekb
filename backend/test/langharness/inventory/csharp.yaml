@@ -1,0 +1,247 @@
+language: csharp
+distribution: tree-sitter-c-sharp
+version: 0.23.5
+fields:
+- accessors
+- alias
+- alternative
+- argument
+- arguments
+- body
+- condition
+- consequence
+- content
+- expression
+- function
+- initializer
+- left
+- name
+- operator
+- parameters
+- pattern
+- qualifier
+- rank
+- returns
+- right
+- subscript
+- type
+- type_parameters
+- update
+- value
+node_kinds:
+  accessor_declaration: declaration
+  accessor_list: irrelevant
+  alias_qualified_name: reference
+  and_pattern: irrelevant
+  anonymous_method_expression: declaration
+  anonymous_object_creation_expression: irrelevant
+  argument: irrelevant
+  argument_list: irrelevant
+  array_creation_expression: irrelevant
+  array_rank_specifier: irrelevant
+  array_type: irrelevant
+  arrow_expression_clause: irrelevant
+  as_expression: irrelevant
+  assignment_expression: irrelevant
+  attribute: reference
+  attribute_argument: irrelevant
+  attribute_argument_list: irrelevant
+  attribute_list: irrelevant
+  attribute_target_specifier: irrelevant
+  await_expression: irrelevant
+  base_list: irrelevant
+  binary_expression: irrelevant
+  block: container
+  boolean_literal: irrelevant
+  bracketed_argument_list: irrelevant
+  bracketed_parameter_list: irrelevant
+  break_statement: irrelevant
+  calling_convention: irrelevant
+  cast_expression: irrelevant
+  catch_clause: irrelevant
+  catch_declaration: irrelevant
+  catch_filter_clause: irrelevant
+  character_literal: irrelevant
+  character_literal_content: irrelevant
+  checked_expression: irrelevant
+  checked_statement: irrelevant
+  class_declaration: declaration
+  collection_element: irrelevant
+  collection_expression: irrelevant
+  comment: irrelevant
+  compilation_unit: container
+  conditional_access_expression: reference
+  conditional_expression: irrelevant
+  constant_pattern: irrelevant
+  constructor_constraint: irrelevant
+  constructor_declaration: declaration
+  constructor_initializer: call_site
+  continue_statement: irrelevant
+  conversion_operator_declaration: declaration
+  declaration_expression: irrelevant
+  declaration_list: container
+  declaration_pattern: irrelevant
+  default_expression: irrelevant
+  delegate_declaration: declaration
+  destructor_declaration: declaration
+  discard: irrelevant
+  do_statement: irrelevant
+  element_access_expression: reference
+  element_binding_expression: irrelevant
+  empty_statement: irrelevant
+  enum_declaration: declaration
+  enum_member_declaration: declaration
+  enum_member_declaration_list: irrelevant
+  escape_sequence: irrelevant
+  event_declaration: declaration
+  event_field_declaration: declaration
+  explicit_interface_specifier: irrelevant
+  expression_element: irrelevant
+  expression_statement: irrelevant
+  extern_alias_directive: import
+  field_declaration: declaration
+  file_scoped_namespace_declaration: container
+  finally_clause: irrelevant
+  fixed_statement: irrelevant
+  for_statement: irrelevant
+  foreach_statement: irrelevant
+  from_clause: irrelevant
+  function_pointer_parameter: irrelevant
+  function_pointer_type: irrelevant
+  generic_name: irrelevant
+  global_attribute: irrelevant
+  global_statement: irrelevant
+  goto_statement: irrelevant
+  group_clause: irrelevant
+  identifier: irrelevant
+  if_statement: irrelevant
+  implicit_array_creation_expression: irrelevant
+  implicit_object_creation_expression: call_site
+  implicit_parameter: irrelevant
+  implicit_stackalloc_expression: irrelevant
+  implicit_type: irrelevant
+  indexer_declaration: declaration
+  initializer_expression: irrelevant
+  integer_literal: irrelevant
+  interface_declaration: declaration
+  interpolated_string_expression: irrelevant
+  interpolation: irrelevant
+  interpolation_alignment_clause: irrelevant
+  interpolation_brace: irrelevant
+  interpolation_format_clause: irrelevant
+  interpolation_quote: irrelevant
+  interpolation_start: irrelevant
+  invocation_expression: call_site
+  is_expression: irrelevant
+  is_pattern_expression: irrelevant
+  join_clause: irrelevant
+  join_into_clause: irrelevant
+  labeled_statement: irrelevant
+  lambda_expression: declaration
+  let_clause: irrelevant
+  list_pattern: irrelevant
+  local_declaration_statement: declaration
+  local_function_statement: declaration
+  lock_statement: irrelevant
+  makeref_expression: irrelevant
+  member_access_expression: reference
+  member_binding_expression: reference
+  method_declaration: declaration
+  modifier: irrelevant
+  namespace_declaration: container
+  negated_pattern: irrelevant
+  null_literal: irrelevant
+  nullable_type: irrelevant
+  object_creation_expression: call_site
+  operator_declaration: declaration
+  or_pattern: irrelevant
+  order_by_clause: irrelevant
+  parameter: irrelevant
+  parameter_list: irrelevant
+  parenthesized_expression: irrelevant
+  parenthesized_pattern: irrelevant
+  parenthesized_variable_designation: irrelevant
+  pointer_type: irrelevant
+  positional_pattern_clause: irrelevant
+  postfix_unary_expression: irrelevant
+  predefined_type: irrelevant
+  prefix_unary_expression: irrelevant
+  preproc_arg: irrelevant
+  preproc_define: irrelevant
+  preproc_elif: irrelevant
+  preproc_else: irrelevant
+  preproc_endregion: irrelevant
+  preproc_error: irrelevant
+  preproc_if: irrelevant
+  preproc_if_in_attribute_list: irrelevant
+  preproc_line: irrelevant
+  preproc_nullable: irrelevant
+  preproc_pragma: irrelevant
+  preproc_region: irrelevant
+  preproc_undef: irrelevant
+  preproc_warning: irrelevant
+  primary_constructor_base_type: call_site
+  property_declaration: declaration
+  property_pattern_clause: irrelevant
+  qualified_name: reference
+  query_expression: irrelevant
+  range_expression: irrelevant
+  raw_string_content: irrelevant
+  raw_string_end: irrelevant
+  raw_string_literal: irrelevant
+  raw_string_start: irrelevant
+  real_literal: irrelevant
+  record_declaration: declaration
+  recursive_pattern: irrelevant
+  ref_expression: irrelevant
+  ref_type: irrelevant
+  reftype_expression: irrelevant
+  refvalue_expression: irrelevant
+  relational_pattern: irrelevant
+  return_statement: irrelevant
+  scoped_type: irrelevant
+  select_clause: irrelevant
+  shebang_directive: irrelevant
+  sizeof_expression: irrelevant
+  spread_element: irrelevant
+  stackalloc_expression: irrelevant
+  string_content: irrelevant
+  string_literal: irrelevant
+  string_literal_content: irrelevant
+  string_literal_encoding: irrelevant
+  struct_declaration: declaration
+  subpattern: irrelevant
+  switch_body: irrelevant
+  switch_expression: irrelevant
+  switch_expression_arm: irrelevant
+  switch_section: irrelevant
+  switch_statement: irrelevant
+  throw_expression: irrelevant
+  throw_statement: irrelevant
+  try_statement: irrelevant
+  tuple_element: irrelevant
+  tuple_expression: irrelevant
+  tuple_pattern: irrelevant
+  tuple_type: irrelevant
+  type_argument_list: irrelevant
+  type_parameter: irrelevant
+  type_parameter_constraint: irrelevant
+  type_parameter_constraints_clause: irrelevant
+  type_parameter_list: irrelevant
+  type_pattern: irrelevant
+  typeof_expression: irrelevant
+  unary_expression: irrelevant
+  unsafe_statement: irrelevant
+  using_directive: import
+  using_statement: irrelevant
+  var_pattern: irrelevant
+  variable_declaration: declaration
+  variable_declarator: irrelevant
+  verbatim_string_literal: irrelevant
+  when_clause: irrelevant
+  where_clause: irrelevant
+  while_statement: irrelevant
+  with_expression: irrelevant
+  with_initializer: irrelevant
+  yield_statement: irrelevant
+unsupported: {}

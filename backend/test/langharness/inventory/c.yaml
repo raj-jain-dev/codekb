@@ -1,0 +1,170 @@
+language: c
+distribution: tree-sitter-c
+version: 0.24.2
+fields:
+- alternative
+- argument
+- arguments
+- assembly_code
+- body
+- clobbers
+- condition
+- consequence
+- constraint
+- declarator
+- designator
+- directive
+- end
+- field
+- filter
+- function
+- goto_labels
+- index
+- initializer
+- input_operands
+- label
+- left
+- member
+- name
+- operand
+- operator
+- output_operands
+- parameters
+- path
+- prefix
+- register
+- right
+- size
+- start
+- symbol
+- type
+- underlying_type
+- update
+- value
+node_kinds:
+  abstract_array_declarator: irrelevant
+  abstract_function_declarator: irrelevant
+  abstract_parenthesized_declarator: irrelevant
+  abstract_pointer_declarator: irrelevant
+  alignas_qualifier: irrelevant
+  alignof_expression: irrelevant
+  argument_list: irrelevant
+  array_declarator: irrelevant
+  assignment_expression: irrelevant
+  attribute: irrelevant
+  attribute_declaration: irrelevant
+  attribute_specifier: irrelevant
+  attributed_declarator: irrelevant
+  attributed_statement: irrelevant
+  binary_expression: irrelevant
+  bitfield_clause: irrelevant
+  break_statement: irrelevant
+  call_expression: call_site
+  case_statement: irrelevant
+  cast_expression: irrelevant
+  char_literal: irrelevant
+  character: irrelevant
+  comma_expression: irrelevant
+  comment: irrelevant
+  compound_literal_expression: irrelevant
+  compound_statement: irrelevant
+  concatenated_string: irrelevant
+  conditional_expression: irrelevant
+  continue_statement: irrelevant
+  declaration: declaration
+  declaration_list: container
+  do_statement: irrelevant
+  else_clause: irrelevant
+  enum_specifier: declaration
+  enumerator: declaration
+  enumerator_list: irrelevant
+  escape_sequence: irrelevant
+  expression_statement: irrelevant
+  extension_expression: irrelevant
+  'false': irrelevant
+  field_declaration: declaration
+  field_declaration_list: container
+  field_designator: irrelevant
+  field_expression: reference
+  field_identifier: irrelevant
+  for_statement: irrelevant
+  function_declarator: irrelevant
+  function_definition: declaration
+  generic_expression: irrelevant
+  gnu_asm_clobber_list: irrelevant
+  gnu_asm_expression: irrelevant
+  gnu_asm_goto_list: irrelevant
+  gnu_asm_input_operand: irrelevant
+  gnu_asm_input_operand_list: irrelevant
+  gnu_asm_output_operand: irrelevant
+  gnu_asm_output_operand_list: irrelevant
+  gnu_asm_qualifier: irrelevant
+  goto_statement: irrelevant
+  identifier: irrelevant
+  if_statement: irrelevant
+  init_declarator: irrelevant
+  initializer_list: irrelevant
+  initializer_pair: irrelevant
+  labeled_statement: irrelevant
+  linkage_specification: container
+  macro_type_specifier: irrelevant
+  ms_based_modifier: irrelevant
+  ms_call_modifier: irrelevant
+  ms_declspec_modifier: irrelevant
+  ms_pointer_modifier: irrelevant
+  ms_restrict_modifier: irrelevant
+  ms_signed_ptr_modifier: irrelevant
+  ms_unaligned_ptr_modifier: irrelevant
+  ms_unsigned_ptr_modifier: irrelevant
+  'null': irrelevant
+  number_literal: irrelevant
+  offsetof_expression: irrelevant
+  parameter_declaration: irrelevant
+  parameter_list: irrelevant
+  parenthesized_declarator: irrelevant
+  parenthesized_expression: irrelevant
+  pointer_declarator: irrelevant
+  pointer_expression: irrelevant
+  preproc_arg: irrelevant
+  preproc_call: irrelevant
+  preproc_def: declaration
+  preproc_defined: irrelevant
+  preproc_directive: irrelevant
+  preproc_elif: container
+  preproc_elifdef: container
+  preproc_else: container
+  preproc_function_def: declaration
+  preproc_if: container
+  preproc_ifdef: container
+  preproc_include: import
+  preproc_params: irrelevant
+  primitive_type: irrelevant
+  return_statement: irrelevant
+  seh_except_clause: irrelevant
+  seh_finally_clause: irrelevant
+  seh_leave_statement: irrelevant
+  seh_try_statement: irrelevant
+  sized_type_specifier: irrelevant
+  sizeof_expression: irrelevant
+  statement_identifier: irrelevant
+  storage_class_specifier: irrelevant
+  string_content: irrelevant
+  string_literal: irrelevant
+  struct_specifier: declaration
+  subscript_designator: irrelevant
+  subscript_expression: irrelevant
+  subscript_range_designator: irrelevant
+  switch_statement: irrelevant
+  system_lib_string: irrelevant
+  translation_unit: container
+  'true': irrelevant
+  type_definition: declaration
+  type_descriptor: irrelevant
+  type_identifier: irrelevant
+  type_qualifier: irrelevant
+  unary_expression: irrelevant
+  union_specifier: declaration
+  update_expression: irrelevant
+  variadic_parameter: irrelevant
+  while_statement: irrelevant
+unsupported: {}

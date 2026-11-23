@@ -1,0 +1,72 @@
+language: terraform
+distribution: tree-sitter-hcl
+version: 1.2.0
+fields:
+- key
+- val
+node_kinds:
+  attr_splat: irrelevant
+  attribute: declaration
+  binary_operation: irrelevant
+  block: declaration
+  block_end: irrelevant
+  block_start: irrelevant
+  body: container
+  bool_lit: irrelevant
+  collection_value: irrelevant
+  comment: irrelevant
+  conditional: irrelevant
+  config_file: container
+  ellipsis: irrelevant
+  expression: irrelevant
+  for_cond: irrelevant
+  for_expr: irrelevant
+  for_intro: irrelevant
+  for_object_expr: irrelevant
+  for_tuple_expr: irrelevant
+  full_splat: irrelevant
+  function_arguments: irrelevant
+  function_call: call_site
+  get_attr: reference
+  heredoc_identifier: irrelevant
+  heredoc_start: irrelevant
+  heredoc_template: irrelevant
+  identifier: irrelevant
+  index: irrelevant
+  legacy_index: irrelevant
+  literal_value: irrelevant
+  new_index: irrelevant
+  null_lit: irrelevant
+  numeric_lit: irrelevant
+  object: irrelevant
+  object_elem: irrelevant
+  object_end: irrelevant
+  object_start: irrelevant
+  operation: irrelevant
+  quoted_template: irrelevant
+  quoted_template_end: irrelevant
+  quoted_template_start: irrelevant
+  splat: irrelevant
+  string_lit: irrelevant
+  strip_marker: irrelevant
+  template_directive: irrelevant
+  template_directive_end: irrelevant
+  template_directive_start: irrelevant
+  template_else_intro: irrelevant
+  template_expr: irrelevant
+  template_for: irrelevant
+  template_for_end: irrelevant
+  template_for_start: irrelevant
+  template_if: irrelevant
+  template_if_end: irrelevant
+  template_if_intro: irrelevant
+  template_interpolation: irrelevant
+  template_interpolation_end: irrelevant
+  template_interpolation_start: irrelevant
+  template_literal: irrelevant
+  tuple: irrelevant
+  tuple_end: irrelevant
+  tuple_start: irrelevant
+  unary_operation: irrelevant
+  variable_expr: reference
+unsupported: {}

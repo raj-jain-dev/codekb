@@ -15,9 +15,9 @@ echo "   Only run after intentional parser behavior changes."
 echo ""
 cd "$PROJECT_ROOT"
 
-uv run pytest tests/test_parser_integration.py::TestIntegrationRegression::test_save_python_snapshot -v
-uv run pytest tests/test_parser_integration.py::TestIntegrationRegression::test_save_typescript_snapshot -v
-uv run pytest tests/test_parser_integration.py::TestJavaRegression::test_save_java_snapshot -v
+uv run pytest test/test_parser_integration.py::TestIntegrationRegression::test_save_python_snapshot -v
+uv run pytest test/test_parser_integration.py::TestIntegrationRegression::test_save_typescript_snapshot -v
+uv run pytest test/test_parser_integration.py::TestJavaRegression::test_save_java_snapshot -v
 
 echo ""
-echo "✅ Baselines saved. Run tests/test_snapshots.sh to verify."
+echo "✅ Baselines saved. Run test/test_snapshots.sh to verify."

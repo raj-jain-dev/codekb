@@ -12,15 +12,15 @@ echo ""
 cd "$PROJECT_ROOT"
 
 echo "Python..."
-uv run pytest tests/test_parser_integration.py::TestIntegrationRegression::test_python_regression -v
+uv run pytest test/test_parser_integration.py::TestIntegrationRegression::test_python_regression -v
 
 echo ""
 echo "TypeScript..."
-uv run pytest tests/test_parser_integration.py::TestIntegrationRegression::test_typescript_regression -v
+uv run pytest test/test_parser_integration.py::TestIntegrationRegression::test_typescript_regression -v
 
 echo ""
 echo "Java..."
-uv run pytest tests/test_parser_integration.py::TestJavaRegression::test_java_regression -v
+uv run pytest test/test_parser_integration.py::TestJavaRegression::test_java_regression -v
 
 echo ""
 echo "✅ All regression tests passed."

@@ -1,0 +1,315 @@
+- id: dart/identity/same-stem-top-level-functions
+  intent: Top-level functions with the same name in same-stem files of different directories stay distinct, and each bare call stays in its own library.
+  constructs: [DIM-ID-1, function_signature, function_expression_body]
+  status: pass
+  files:
+    lib/orders/format.dart: |
+      String label(int id) => 'order-$id';
+      String describe(int id) => label(id);
+    lib/users/format.dart: |
+      String label(int id) => 'user-$id';
+      String describe(int id) => label(id);
+  expect:
+    components:
+      - {kind: function, name: label, parent: null, file: lib/orders/format.dart}
+      - {kind: function, name: label, parent: null, file: lib/users/format.dart}
+      - {kind: function, name: describe, parent: null, count: 2}
+    edges:
+      - {from: {name: describe, file: lib/orders/format.dart}, to: {name: label, file: lib/orders/format.dart}}
+      - {from: {name: describe, file: lib/users/format.dart}, to: {name: label, file: lib/users/format.dart}}
+
+- id: dart/identity/same-class-two-libraries-import
+  intent: Two classes named Invoice in different libraries stay distinct, and a caller that imports one reaches that one's method.
+  constructs: [DIM-ID-2, library_import, class_definition]
+  status: known_gap
+  gap: The import is ignored; invoice.close() resolves to the Invoice in the caller's own directory instead of the imported one.
+  metamorphic_gaps:
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-8a: A refresh resolves invoice.close() to the imported archive Invoice, unlike a full index.
+  files:
+    lib/billing/invoice.dart: |
+      class Invoice {
+        void close() {}
+      }
+    lib/archive/invoice.dart: |
+      class Invoice {
+        void close() {}
+      }
+    lib/billing/checkout.dart: |
+      import '../archive/invoice.dart';
+
+      class Checkout {
+        void finish(Invoice invoice) {
+          invoice.close();
+        }
+      }
+  expect:
+    components:
+      - {kind: class, name: Invoice, count: 2}
+      - {kind: method, name: close, parent: Invoice, count: 2}
+      - {kind: method, name: finish, parent: Checkout}
+    edges:
+      - {from: {name: finish}, to: {name: close, file: lib/archive/invoice.dart}}
+    no_edges:
+      - {from: {name: finish}, to: {name: close, file: lib/billing/invoice.dart}}
+  current:
+    edges:
+      - {from: {name: finish}, to: {name: close, file: lib/billing/invoice.dart}}
+
+- id: dart/identity/same-method-two-classes-one-file
+  intent: Two classes in one file with a same-named method keep both methods, and each bare call stays in its own class.
+  constructs: [DIM-ID-3, DIM-CALL-2, class_definition, method_signature]
+  status: known_gap
+  gap: The bare reset() in ItemCounter resolves to OrderCounter.reset, the first same-named method in the file.
+  metamorphic_gaps:
+    MR-4: With shadow copies present, ItemCounter.rollover resolves to its own reset, so the result depends on unrelated files.
+  files:
+    lib/counters.dart: |
+      class OrderCounter {
+        void reset() {}
+        void rollover() { reset(); }
+      }
+
+      class ItemCounter {
+        void reset() {}
+        void rollover() { reset(); }
+      }
+  expect:
+    components:
+      - {kind: method, name: reset, parent: OrderCounter}
+      - {kind: method, name: reset, parent: ItemCounter}
+    edges:
+      - {from: {name: rollover, parent: OrderCounter}, to: {name: reset, parent: OrderCounter}}
+      - {from: {name: rollover, parent: ItemCounter}, to: {name: reset, parent: ItemCounter}}
+  current:
+    edges:
+      - {from: {name: rollover, parent: OrderCounter}, to: {name: reset, parent: OrderCounter}}
+      - {from: {name: rollover, parent: ItemCounter}, to: {name: reset, parent: OrderCounter}}
+
+- id: dart/identity/same-name-nested-depths
+  intent: A top-level function, a method and a local function share a name; the first two stay distinct components, and a call to the local function links to neither.
+  constructs: [DIM-ID-5, DIM-CALL-12, local_function_declaration, method_signature]
+  status: known_gap
+  gap: The call to the local function format inside render is linked to the top-level format, which the local function shadows.
+  metamorphic_gaps:
+    MR-4: With shadow copies present, the call in render moves from the top-level format to Report.format.
+  files:
+    lib/report.dart: |
+      String format(int value) => '$value';
+
+      class Report {
+        String format(int value) => 'report $value';
+
+        String render(int value) {
+          String format(int inner) => 'local $inner';
+          return format(value);
+        }
+      }
+
+      String summary(int value) => format(value);
+  expect:
+    components:
+      - {kind: function, name: format, parent: null, line: 1}
+      - {kind: method, name: format, parent: Report, line: 4}
+      - {kind: method, name: render, parent: Report}
+    absent:
+      - {name: format, line: 7}
+    edges:
+      - {from: {name: summary}, to: {name: format, line: 1}}
+    no_edges:
+      - {from: {name: render}, to: {name: format}}
+  current:
+    edges:
+      - {from: {name: summary}, to: {name: format, line: 1}}
+      - {from: {name: render}, to: {name: format, line: 1}}
+
+- id: dart/identity/several-closures-one-scope
+  intent: Two closures in one function are not components, and the calls inside them are attributed to the enclosing function.
+  constructs: [DIM-ID-6, DIM-CALL-9, function_expression, lambda_expression]
+  status: known_gap
+  gap: Calls inside a closure are dropped, so process has no edge to validate or store.
+  files:
+    lib/pipeline.dart: |
+      void validate(int value) {}
+      void store(int value) {}
+
+      void process(List<int> values) {
+        values.forEach((value) { validate(value); });
+        values.forEach((value) => store(value));
+      }
+  expect:
+    components:
+      - {kind: function, name: validate}
+      - {kind: function, name: store}
+      - {kind: function, name: process}
+    absent:
+      - {name: value}
+    edges:
+      - {from: {name: process}, to: {name: validate}}
+      - {from: {name: process}, to: {name: store}}
+  current:
+    components:
+      - {kind: function, name: process}
+    edges: []
+
+- id: dart/identity/extensions-same-method-different-types
+  intent: Extensions on different types with the same method name stay distinct, and each call reaches the extension for its receiver's declared type.
+  constructs: [DIM-ID-7, extension_declaration, extension_body]
+  status: known_gap
+  gap: Calls to extension methods are not resolved, so neither cleanText nor cleanNumbers has an edge.
+  files:
+    lib/tidy.dart: |
+      extension TextTidy on String {
+        String tidy() => this;
+      }
+
+      extension NumbersTidy on List<int> {
+        List<int> tidy() => this;
+      }
+
+      String cleanText(String text) => text.tidy();
+      List<int> cleanNumbers(List<int> numbers) => numbers.tidy();
+  expect:
+    components:
+      - {kind: class, name: TextTidy}
+      - {kind: class, name: NumbersTidy}
+      - {kind: method, name: tidy, parent: TextTidy}
+      - {kind: method, name: tidy, parent: NumbersTidy}
+    edges:
+      - {from: {name: cleanText}, to: {name: tidy, parent: TextTidy}}
+      - {from: {name: cleanNumbers}, to: {name: tidy, parent: NumbersTidy}}
+  current:
+    components:
+      - {kind: method, name: tidy, parent: TextTidy}
+      - {kind: method, name: tidy, parent: NumbersTidy}
+    edges: []
+
+- id: dart/identity/part-file-library
+  intent: A class declared in a part file belongs to its parent library, and the parent library's calls reach it.
+  constructs: [DIM-ID-8, part_directive, part_of_directive, library_name]
+  status: pass
+  metamorphic_gaps:
+    MR-4: With a copy of the library under aaa_shadow/, dtCheckout resolves to the copy's part-file DtCart instead of its own part.
+  files:
+    lib/dt_shop.dart: |
+      library dt_shop;
+
+      part 'src/dt_cart.dart';
+
+      void dtCheckout() {
+        DtCart().dtAddItem();
+      }
+    lib/src/dt_cart.dart: |
+      part of '../dt_shop.dart';
+
+      class DtCart {
+        void dtAddItem() {}
+      }
+  expect:
+    components:
+      - {kind: function, name: dtCheckout, parent: null, file: lib/dt_shop.dart}
+      - {kind: class, name: DtCart, file: lib/src/dt_cart.dart}
+      - {kind: method, name: dtAddItem, parent: DtCart}
+    edges:
+      - {from: {name: dtCheckout}, to: {kind: class, name: DtCart}}
+      - {from: {name: dtCheckout}, to: {name: dtAddItem}}
+
+- id: dart/identity/part-files-same-class-two-libraries
+  intent: Two libraries each have a part file declaring a class Store; the classes stay distinct and each library's call reaches its own Store.
+  constructs: [DIM-ID-8, DIM-ID-1, part_directive, part_of_directive]
+  status: known_gap
+  gap: Both libraries' calls resolve to one library's Store, so one of the calls links to the wrong class and method.
+  metamorphic_gaps:
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-4: With shadow copies present, both calls move to the shadow copy of the users Store.
+  files:
+    lib/orders/orders.dart: |
+      library orders;
+
+      part 'src/store.dart';
+
+      void saveOrder() => Store().save();
+    lib/orders/src/store.dart: |
+      part of '../orders.dart';
+
+      class Store {
+        void save() {}
+      }
+    lib/users/users.dart: |
+      library users;
+
+      part 'src/store.dart';
+
+      void saveUser() => Store().save();
+    lib/users/src/store.dart: |
+      part of '../users.dart';
+
+      class Store {
+        void save() {}
+      }
+  expect:
+    components:
+      - {kind: class, name: Store, count: 2}
+      - {kind: method, name: save, parent: Store, count: 2}
+    edges:
+      - {from: {name: saveOrder}, to: {kind: class, name: Store, file: lib/orders/src/store.dart}}
+      - {from: {name: saveOrder}, to: {name: save, file: lib/orders/src/store.dart}}
+      - {from: {name: saveUser}, to: {kind: class, name: Store, file: lib/users/src/store.dart}}
+      - {from: {name: saveUser}, to: {name: save, file: lib/users/src/store.dart}}
+  current:
+    edges:
+      - {from: {name: saveOrder}, to: {kind: class, name: Store, file: lib/orders/src/store.dart}}
+      - {from: {name: saveOrder}, to: {name: save, file: lib/orders/src/store.dart}}
+      - {from: {name: saveUser}, to: {kind: class, name: Store, file: lib/orders/src/store.dart}}
+      - {from: {name: saveUser}, to: {name: save, file: lib/orders/src/store.dart}}
+
+- id: dart/identity/conditional-import
+  intent: Two files define platformName for a conditional import; both stay distinct, and the call resolves to the import's default URI, as the Dart analyzer does.
+  constructs: [DIM-ID-9, configurable_uri, configuration_uri]
+  status: pass
+  metamorphic_gaps:
+    MR-8b: A refresh resolves calls differently from a full index of the same tree.
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-4: With shadow copies present, the call moves to the shadow copy of platform_web.dart.
+  files:
+    lib/platform_io.dart: |
+      String platformName() => 'io';
+    lib/platform_web.dart: |
+      String platformName() => 'web';
+    lib/banner.dart: |
+      import 'platform_io.dart' if (dart.library.html) 'platform_web.dart';
+
+      String banner() => 'Running on ${platformName()}';
+  expect:
+    components:
+      - {kind: function, name: platformName, count: 2}
+    edges:
+      - {from: {name: banner}, to: {name: platformName, file: lib/platform_io.dart}}
+
+- id: dart/identity/stable-ids
+  intent: A class with a named constructor, methods and a field produces the same components and edges on every run.
+  constructs: [DIM-ID-10, class_definition, constructor_signature]
+  status: pass
+  e2e: true
+  files:
+    lib/dt_ledger.dart: |
+      class DtLedger {
+        int dtBalance = 0;
+
+        DtLedger.dtOpen();
+
+        void dtDeposit(int amount) {
+          dtBalance += amount;
+          dtAudit();
+        }
+
+        void dtAudit() {}
+      }
+  expect:
+    components:
+      - {kind: class, name: DtLedger, parent: null, line: 1, end_line: 12}
+      - {kind: constructor, name: dtOpen, parent: DtLedger, line: 4}
+      - {kind: method, name: dtDeposit, parent: DtLedger, line: 6, end_line: 9}
+      - {kind: method, name: dtAudit, parent: DtLedger, line: 11}
+    edges:
+      - {from: {name: dtDeposit}, to: {name: dtAudit}}

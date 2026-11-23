@@ -1,0 +1,139 @@
+- id: dart/encoding/utf8-bom-crlf
+  intent: A UTF-8 file with a byte-order mark and CRLF line endings keeps its components, lines and edges.
+  constructs: [DIM-ENC-1, DIM-ENC-2]
+  status: pass
+  files:
+    lib/totals.dart:
+      bom: true
+      newline: crlf
+      text: |
+        int total() => 1;
+        int twice() => total() * 2;
+  expect:
+    components:
+      - {kind: function, name: total, line: 1}
+      - {kind: function, name: twice, line: 2}
+    edges:
+      - {from: {name: twice}, to: {name: total}}
+
+- id: dart/encoding/latin1-comment
+  intent: A Latin-1 file with a non-ASCII comment still yields its components and edges.
+  constructs: [DIM-ENC-1]
+  status: pass
+  files:
+    lib/cafe.dart:
+      encoding: latin-1
+      text: |
+        // Café menu
+        int total() => 1;
+        int twice() => total() * 2;
+  expect:
+    components:
+      - {kind: function, name: total, line: 2}
+      - {kind: function, name: twice, line: 3}
+    edges:
+      - {from: {name: twice}, to: {name: total}}
+
+- id: dart/encoding/cp1252-string
+  intent: A Windows-1252 file with a non-ASCII string literal still yields its components and edges.
+  constructs: [DIM-ENC-1]
+  status: pass
+  files:
+    lib/price.dart:
+      encoding: cp1252
+      text: |
+        String symbol() => '€';
+        String price(int amount) => '${symbol()}$amount';
+  expect:
+    components:
+      - {kind: function, name: symbol, line: 1}
+      - {kind: function, name: price, line: 2}
+    edges:
+      - {from: {name: price}, to: {name: symbol}}
+
+- id: dart/encoding/utf16-bom
+  intent: A UTF-16 file with a byte-order mark yields its components with their real names.
+  constructs: [DIM-ENC-1]
+  status: known_gap
+  gap: The UTF-16 bytes are parsed as if UTF-8, so the functions come out named l and e and the call edge is lost.
+  metamorphic_gaps:
+    MR-1: The prepended comment is written in UTF-16 too and is misread the same way, so the first component's start line does not shift by 3.
+  files:
+    lib/totals.dart:
+      encoding: utf-16-le
+      bom: true
+      text: |
+        int total() => 1;
+        int twice() => total() * 2;
+  expect:
+    components:
+      - {kind: function, name: total, line: 1}
+      - {kind: function, name: twice, line: 2}
+    edges:
+      - {from: {name: twice}, to: {name: total}}
+  current:
+    components:
+      - {kind: function, name: l, line: 1}
+      - {kind: function, name: e, line: 2}
+    absent:
+      - {name: total}
+      - {name: twice}
+    edges: []
+
+- id: dart/encoding/cr-only
+  intent: A file with CR-only line endings reports each declaration on its own line.
+  constructs: [DIM-ENC-2]
+  status: known_gap
+  gap: CR is not counted as a line break, so every component is reported on line 1.
+  metamorphic_gaps:
+    MR-1: CR-only line breaks are not counted, so prepending lines does not shift line numbers.
+    MR-4: With every component on line 1, total's range covers twice's call, which then also links total to the shadow copy's total.
+  files:
+    lib/totals.dart:
+      newline: cr
+      text: |
+        int total() => 1;
+        int twice() => total() * 2;
+  expect:
+    components:
+      - {kind: function, name: total, line: 1}
+      - {kind: function, name: twice, line: 2}
+    edges:
+      - {from: {name: twice}, to: {name: total}}
+  current:
+    components:
+      - {kind: function, name: total, line: 1}
+      - {kind: function, name: twice, line: 1}
+    edges:
+      - {from: {name: twice}, to: {name: total}}
+
+- id: dart/encoding/non-ascii-file-and-strings
+  intent: A non-ASCII file name, comment and string literal do not disturb names, lines or edges. Dart identifiers are ASCII-only, so no non-ASCII identifier is used.
+  constructs: [DIM-ENC-3]
+  status: pass
+  files:
+    lib/größe.dart: |
+      // Größe in Zentimetern
+      String sizeLabel() => 'Größe';
+      String sizeBanner() => '${sizeLabel()} ✓';
+  expect:
+    components:
+      - {kind: function, name: sizeLabel, file: lib/größe.dart, line: 2}
+      - {kind: function, name: sizeBanner, file: lib/größe.dart, line: 3}
+    edges:
+      - {from: {name: sizeBanner}, to: {name: sizeLabel}}
+
+- id: dart/encoding/empty-comment-imports-only
+  intent: An empty file, a comment-only file and an imports-only file produce no components and no errors.
+  constructs: [DIM-ENC-4, library_import, library_export]
+  status: pass
+  files:
+    lib/empty.dart: ""
+    lib/comment.dart: |
+      // nothing here
+    lib/imports.dart: |
+      import 'dart:async';
+      export 'comment.dart';
+  expect:
+    absent:
+      - {}

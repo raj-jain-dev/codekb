@@ -1,0 +1,361 @@
+- id: c/calls/bare-same-file
+  intent: A bare call to a function defined earlier in the same file reaches it.
+  constructs: [call_expression, function_definition, DIM-CALL-1]
+  status: pass
+  e2e: true
+  files:
+    shop/cc_cart.c: |
+      int cc_line_price(int qty, int unit) {
+          return qty * unit;
+      }
+      int cc_cart_total(int qty, int unit) {
+          return cc_line_price(qty, unit) + 5;
+      }
+  expect:
+    components:
+      - {kind: function, name: cc_line_price, line: 1, language: c}
+      - {kind: function, name: cc_cart_total, line: 4, language: c}
+    edges:
+      - {from: {name: cc_cart_total}, to: {name: cc_line_price}}
+- id: c/calls/forward-declared-same-file
+  intent: A call to a function prototyped at the top of the file and defined below reaches the definition.
+  constructs: [declaration, call_expression, DIM-CALL-1]
+  status: pass
+  files:
+    core/loop.c: |
+      static void step(int tick);
+      void run_loop(int ticks) {
+          for (int t = 0; t < ticks; t++)
+              step(t);
+      }
+      static void step(int tick) {
+          (void)tick;
+      }
+  expect:
+    components:
+      - {kind: function, name: step, line: 6, end_line: 8}
+      - {kind: function, name: run_loop, line: 2}
+    edges:
+      - {from: {name: run_loop}, to: {name: step}}
+- id: c/calls/header-declared-other-file
+  intent: A function declared in a header and defined in one .c file is reached from a caller in another .c file.
+  constructs: [preproc_include, declaration, call_expression, DIM-CALL-1]
+  status: pass
+  metamorphic_skip:
+    MR-4: "C has no namespaces, so the shadow copy adds a second external definition of the same global function and the cross-file call becomes genuinely ambiguous."
+  metamorphic_gaps:
+    MR-8a: A refresh resolves calls differently from a full index of the same tree.
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+  files:
+    lib/crc.h: |
+      #ifndef CRC_H
+      #define CRC_H
+      unsigned crc_update(unsigned crc, int byte);
+      #endif
+    lib/crc.c: |
+      #include "crc.h"
+      unsigned crc_update(unsigned crc, int byte) {
+          return crc ^ (unsigned)byte;
+      }
+    app/frame.c: |
+      #include "../lib/crc.h"
+      unsigned frame_crc(const char *buf, int n) {
+          unsigned crc = 0;
+          for (int i = 0; i < n; i++)
+              crc = crc_update(crc, buf[i]);
+          return crc;
+      }
+  expect:
+    components:
+      - {kind: function, name: crc_update, file: lib/crc.c, line: 2, language: c}
+      - {kind: function, name: frame_crc, file: app/frame.c, line: 2}
+    edges:
+      - {from: {name: frame_crc}, to: {name: crc_update, file: lib/crc.c}}
+    closed_edges: false
+- id: c/calls/static-call-same-file
+  intent: A call to a file-static helper reaches the helper in the same file, not a non-static function of the same name elsewhere.
+  constructs: [storage_class_specifier, call_expression, DIM-CALL-4, DIM-CALL-14]
+  status: pass
+  files:
+    aaa/format.c: |
+      int trim(char *s) {
+          return s[0];
+      }
+    zzz/parse.c: |
+      static int trim(char *s) {
+          return s[1];
+      }
+      int parse_field(char *s) {
+          return trim(s);
+      }
+  expect:
+    components:
+      - {kind: function, name: trim, file: aaa/format.c, line: 1}
+      - {kind: function, name: trim, file: zzz/parse.c, line: 1, attrs: {is_static: true}}
+    edges:
+      - {from: {name: parse_field}, to: {name: trim, file: zzz/parse.c}}
+    no_edges:
+      - {from: {name: parse_field}, to: {name: trim, file: aaa/format.c}}
+- id: c/calls/static-not-reachable-from-other-file
+  intent: A file-static function is not reachable from another file, so a call there to the same name goes to the non-static definition.
+  constructs: [storage_class_specifier, call_expression, DIM-CALL-14]
+  status: known_gap
+  gap: A call in another file resolves to a file-static function of that name instead of the non-static definition.
+  metamorphic_skip:
+    MR-4: "C has no namespaces, so the shadow copy adds a second external definition of the same global function and the cross-file call becomes genuinely ambiguous."
+  metamorphic_gaps:
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-8b: "After a refresh the call from pool_drop resolves to a different evict than in a full index."
+  files:
+    aaa/cache.c: |
+      static int evict(int slot) {
+          return slot;
+      }
+      int cache_drop(int slot) {
+          return evict(slot);
+      }
+    lib/evict.c: |
+      int evict(int slot) {
+          return slot + 1;
+      }
+    svc/pool.c: |
+      int pool_drop(int slot) {
+          return evict(slot);
+      }
+  expect:
+    components:
+      - {kind: function, name: evict, file: aaa/cache.c, line: 1}
+      - {kind: function, name: evict, file: lib/evict.c, line: 1}
+      - {kind: function, name: pool_drop, line: 1}
+    edges:
+      - {from: {name: cache_drop}, to: {name: evict, file: aaa/cache.c}}
+      - {from: {name: pool_drop}, to: {name: evict, file: lib/evict.c}}
+    no_edges:
+      - {from: {name: pool_drop}, to: {name: evict, file: aaa/cache.c}}
+  current:
+    edges:
+      - {from: {name: cache_drop}, to: {name: evict, file: aaa/cache.c}}
+      - {from: {name: pool_drop}, to: {name: evict, file: aaa/cache.c}}
+- id: c/calls/function-pointer-callback
+  intent: A call through a local function pointer gives no confident edge to an unrelated function that shares the pointer's name.
+  constructs: [call_expression, pointer_declarator, DIM-CALL-9, DIM-CALL-12]
+  status: known_gap
+  gap: A call through a local function pointer is linked to an unrelated function with the pointer's name.
+  files:
+    events/dispatch.c: |
+      void on_click(int code) {
+          (void)code;
+      }
+      void cb(int code) {
+          (void)code;
+      }
+      void dispatch(int code) {
+          void (*cb)(int) = on_click;
+          cb(code);
+      }
+  expect:
+    components:
+      - {kind: function, name: on_click, line: 1}
+      - {kind: function, name: cb, line: 4}
+      - {kind: function, name: dispatch, line: 7}
+    no_edges:
+      - {from: {name: dispatch}, to: {name: cb}}
+    open_callers:
+      - {name: dispatch}
+  current:
+    edges:
+      - {from: {name: dispatch}, to: {name: cb}}
+- id: c/calls/callback-parameter
+  intent: Passing a function as a callback argument and calling the parameter gives no edge from the caller to an unrelated same-named function.
+  constructs: [call_expression, parameter_declaration, DIM-CALL-9, DIM-CALL-12]
+  status: known_gap
+  gap: A call through a function-pointer parameter is linked to an unrelated function with the parameter's name.
+  files:
+    sort/apply.c: |
+      int handler(int v) {
+          return v * 2;
+      }
+      int double_it(int v) {
+          return v + v;
+      }
+      int apply(int (*handler)(int), int v) {
+          return handler(v);
+      }
+      int apply_double(int v) {
+          return apply(double_it, v);
+      }
+  expect:
+    components:
+      - {kind: function, name: handler, line: 1}
+      - {kind: function, name: apply, line: 7}
+      - {kind: function, name: apply_double, line: 10}
+    edges:
+      - {from: {name: apply_double}, to: {name: apply}}
+    no_edges:
+      - {from: {name: apply}, to: {name: handler}}
+    open_callers:
+      - {name: apply_double}
+  current:
+    edges:
+      - {from: {name: apply}, to: {name: handler}}
+      - {from: {name: apply_double}, to: {name: apply}}
+- id: c/calls/call-inside-macro-argument
+  intent: A call written inside a macro invocation's arguments reaches the called function.
+  constructs: [preproc_function_def, call_expression, argument_list, DIM-CALL-10]
+  status: pass
+  files:
+    diag/check.c: |
+      #define CHECK(expr) do { if (!(expr)) return -1; } while (0)
+      int validate(int v) {
+          return v > 0;
+      }
+      int load(int v) {
+          CHECK(validate(v));
+          return 0;
+      }
+  expect:
+    components:
+      - {kind: function, name: validate, line: 2}
+      - {kind: function, name: load, line: 5}
+    edges:
+      - {from: {name: load}, to: {name: validate}}
+    open_callers:
+      - {name: load}
+- id: c/calls/macro-wrapping-call
+  intent: A call through a function-like macro whose body calls log_write is attributed so that the caller reaches log_write.
+  constructs: [preproc_function_def, preproc_arg, call_expression, DIM-CALL-10]
+  status: known_gap
+  gap: Calls hidden inside a function-like macro body are not seen, so the caller has no edge to log_write.
+  files:
+    diag/log.c: |
+      #define LOG(msg) log_write(msg)
+      void log_write(const char *msg) {
+          (void)msg;
+      }
+      void boot(void) {
+          LOG("boot");
+      }
+  expect:
+    components:
+      - {kind: function, name: log_write, line: 2}
+      - {kind: function, name: boot, line: 5}
+    edges:
+      - {from: {name: boot}, to: {name: log_write}}
+  current:
+    components:
+      - {kind: function, name: log_write, line: 2}
+      - {kind: function, name: boot, line: 5}
+    no_edges:
+      - {from: {name: boot}, to: {name: log_write}}
+- id: c/calls/external-libc-same-name
+  intent: A call to libc strdup gives no edge to a file-static strdup in another file, which cannot be the target.
+  constructs: [preproc_include, system_lib_string, call_expression, DIM-CALL-13]
+  status: known_gap
+  gap: A call to a libc function is linked to a file-static function of the same name in another file.
+  metamorphic_gaps:
+    MR-4: "The wrong edge from copy_name moves to the shadow copy's static strdup."
+  files:
+    vendor/mini/strdup.c: |
+      static char *strdup(const char *s) {
+          return (char *)s;
+      }
+      char *mini_copy(const char *s) {
+          return strdup(s);
+      }
+    app/name.c: |
+      #include <string.h>
+      char *copy_name(const char *s) {
+          return strdup(s);
+      }
+  expect:
+    components:
+      - {kind: function, name: strdup, file: vendor/mini/strdup.c, line: 1}
+      - {kind: function, name: copy_name, line: 2}
+    edges:
+      - {from: {name: mini_copy}, to: {name: strdup}}
+    no_edges:
+      - {from: {name: copy_name}, to: {name: strdup}}
+  current:
+    edges:
+      - {from: {name: copy_name}, to: {name: strdup}}
+      - {from: {name: mini_copy}, to: {name: strdup}}
+- id: c/calls/recursion-and-mutual-recursion
+  intent: A self-recursive function gets an edge to itself, and two mutually recursive functions get edges to each other.
+  constructs: [call_expression, DIM-CALL-15]
+  status: known_gap
+  gap: Self-calls are filtered out of the call graph, so direct recursion has no edge.
+  metamorphic_gaps:
+    MR-4: "factorial's self-call, filtered out today, links to the shadow copy's factorial instead of its own definition."
+  files:
+    math/rec.c: |
+      int is_odd(int n);
+      int factorial(int n) {
+          return n <= 1 ? 1 : n * factorial(n - 1);
+      }
+      int is_even(int n) {
+          return n == 0 ? 1 : is_odd(n - 1);
+      }
+      int is_odd(int n) {
+          return n == 0 ? 0 : is_even(n - 1);
+      }
+  expect:
+    components:
+      - {kind: function, name: factorial, line: 2}
+      - {kind: function, name: is_even, line: 5}
+      - {kind: function, name: is_odd, line: 8}
+    edges:
+      - {from: {name: factorial}, to: {name: factorial}}
+      - {from: {name: is_even}, to: {name: is_odd}}
+      - {from: {name: is_odd}, to: {name: is_even}}
+  current:
+    edges:
+      - {from: {name: is_even}, to: {name: is_odd}}
+      - {from: {name: is_odd}, to: {name: is_even}}
+- id: c/calls/struct-function-pointer-field
+  intent: A call through a struct's function-pointer field gives no edge to an unrelated free function of the same name.
+  constructs: [field_expression, call_expression, DIM-CALL-6]
+  status: pass
+  files:
+    drv/ops.c: |
+      struct dev_ops {
+          int (*open)(int id);
+      };
+      int open(int id) {
+          return id;
+      }
+      int dev_start(struct dev_ops *ops, int id) {
+          return ops->open(id);
+      }
+  expect:
+    components:
+      - {kind: class, name: dev_ops, line: 1}
+      - {kind: function, name: open, line: 4}
+      - {kind: function, name: dev_start, line: 7}
+    no_edges:
+      - {from: {name: dev_start}, to: {name: open, kind: function}}
+    open_callers:
+      - {name: dev_start}
+- id: c/calls/nested-and-chained-calls
+  intent: A call used as another call's argument, and a call on the struct a call returns, each reach their functions without a wrong edge to a same-named free function.
+  constructs: [call_expression, field_expression, DIM-CALL-11]
+  status: pass
+  files:
+    app/chain.c: |
+      struct conn { int (*send)(int v); };
+      int send(int v) { return v; }
+      int encode(int v) { return v + 1; }
+      struct conn *current_conn(void) { return 0; }
+      int push(int v) {
+          return current_conn()->send(encode(v));
+      }
+  expect:
+    components:
+      - {kind: function, name: send, line: 2}
+      - {kind: function, name: encode, line: 3}
+      - {kind: function, name: current_conn, line: 4}
+      - {kind: function, name: push, line: 5}
+    edges:
+      - {from: {name: push}, to: {name: encode}}
+      - {from: {name: push}, to: {name: current_conn}}
+    no_edges:
+      - {from: {name: push}, to: {name: send, kind: function}}

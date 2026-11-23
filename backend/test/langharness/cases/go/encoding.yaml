@@ -1,0 +1,234 @@
+- id: go/encoding/utf8-bom
+  intent: A UTF-8 file with a byte order mark yields its components on the right lines.
+  constructs: [source_file, DIM-ENC-1]
+  status: pass
+  files:
+    bom/bom.go:
+      encoding: utf-8
+      bom: true
+      text: |
+        package bom
+
+        func Marked() int {
+        	return helper()
+        }
+
+        func helper() int { return 1 }
+  expect:
+    components:
+      - {kind: function, name: Marked, line: 3, end_line: 5}
+      - {kind: function, name: helper, line: 7}
+    edges:
+      - {from: {name: Marked}, to: {name: helper}}
+
+- id: go/encoding/latin1-comment
+  intent: A Latin-1 file with a non-ASCII comment still yields its components.
+  constructs: [comment, DIM-ENC-1]
+  status: known_gap
+  gap: "A Latin-1 file is decoded as strict UTF-8, fails, and yields no components."
+  files:
+    legacy/latin.go:
+      encoding: latin-1
+      text: |
+        package legacy
+
+        // Résumé des coûts, déjà calculé.
+        func Costs() int {
+        	return base()
+        }
+
+        func base() int { return 2 }
+  expect:
+    components:
+      - {kind: function, name: Costs, line: 4}
+      - {kind: function, name: base, line: 8}
+    edges:
+      - {from: {name: Costs}, to: {name: base}}
+  current:
+    components: []
+
+- id: go/encoding/cp1252-comment
+  intent: A Windows-1252 file with curly quotes in a comment still yields its components.
+  constructs: [comment, DIM-ENC-1]
+  status: known_gap
+  gap: "A Windows-1252 file is decoded as strict UTF-8, fails, and yields no components."
+  files:
+    legacy/quotes.go:
+      encoding: cp1252
+      text: |
+        package legacy
+
+        // Returns the “default” label – unchanged.
+        func Label() string {
+        	return "default"
+        }
+  expect:
+    components:
+      - {kind: function, name: Label, line: 4}
+  current:
+    components: []
+
+- id: go/encoding/utf16le-bom
+  intent: A UTF-16LE file with a byte order mark yields its components.
+  constructs: [source_file, DIM-ENC-1]
+  status: known_gap
+  gap: "A UTF-16LE file with a BOM is not decoded and yields no components."
+  files:
+    wide/wide.go:
+      encoding: utf-16-le
+      bom: true
+      text: |
+        package wide
+
+        func Wide() int {
+        	return narrow()
+        }
+
+        func narrow() int { return 1 }
+  expect:
+    components:
+      - {kind: function, name: Wide, line: 3}
+      - {kind: function, name: narrow, line: 7}
+    edges:
+      - {from: {name: Wide}, to: {name: narrow}}
+  current:
+    components: []
+
+- id: go/encoding/crlf-line-endings
+  intent: A CRLF file yields the same components and lines as LF.
+  constructs: [source_file, DIM-ENC-2]
+  status: pass
+  files:
+    eol/crlf.go:
+      newline: crlf
+      text: |
+        package eol
+
+        func First() int {
+        	return second()
+        }
+
+        func second() int { return 2 }
+  expect:
+    components:
+      - {kind: function, name: First, line: 3, end_line: 5}
+      - {kind: function, name: second, line: 7}
+    edges:
+      - {from: {name: First}, to: {name: second}}
+
+- id: go/encoding/cr-only-line-endings
+  intent: A file with CR-only line endings still yields its components and edges (Go counts only LF as a newline, so lines are not asserted).
+  constructs: [source_file, DIM-ENC-2]
+  status: pass
+  metamorphic_gaps:
+    MR-1: CR-only line breaks are not counted, so prepending lines does not shift line numbers.
+    MR-4: "Calls are attributed to components by line, and every function spans line 1, so the call older() is also attributed to older and links to the copy."
+  files:
+    eol/cr.go:
+      newline: cr
+      text: |
+        package eol
+
+        func Old() int {
+        	return older()
+        }
+
+        func older() int { return 3 }
+  expect:
+    components:
+      - {kind: function, name: Old}
+      - {kind: function, name: older}
+    edges:
+      - {from: {name: Old}, to: {name: older}}
+
+- id: go/encoding/mixed-line-endings
+  intent: A file mixing LF and CRLF line endings yields its components on the right lines.
+  constructs: [source_file, DIM-ENC-2]
+  status: pass
+  files:
+    eol/mixed.go:
+      newline: lf
+      text: "package eol\r\n\r\nfunc Mixed() int {\n\treturn other()\r\n}\n\nfunc other() int { return 4 }\r\n"
+  expect:
+    components:
+      - {kind: function, name: Mixed, line: 3, end_line: 5}
+      - {kind: function, name: other, line: 7}
+    edges:
+      - {from: {name: Mixed}, to: {name: other}}
+
+- id: go/encoding/non-ascii-identifiers
+  intent: Non-ASCII identifiers keep their exact names and are callable.
+  constructs: [identifier, type_identifier, DIM-ENC-3]
+  status: pass
+  files:
+    intl/names.go: |
+      package intl
+
+      type Café struct {
+      	Größe int
+      }
+
+      func Größe() int {
+      	return überschlag()
+      }
+
+      func überschlag() int { return 5 }
+  expect:
+    components:
+      - {name: Café, line: 3}
+      - {kind: function, name: Größe, line: 7}
+      - {kind: function, name: überschlag, line: 11}
+    edges:
+      - {from: {name: Größe}, to: {name: überschlag}}
+
+- id: go/encoding/non-ascii-file-name
+  intent: A file with a non-ASCII name is analyzed and its components are reachable from another file.
+  constructs: [source_file, DIM-ENC-3]
+  status: pass
+  metamorphic_gaps:
+    MR-4: Adding copies of the files in another directory retargets or drops calls; resolution ignores scope and imports.
+  files:
+    intl/größe.go: |
+      package intl
+
+      func Measure() int { return 6 }
+    intl/use.go: |
+      package intl
+
+      func UseMeasure() int {
+      	return Measure()
+      }
+  expect:
+    components:
+      - {kind: function, name: Measure, file: intl/größe.go}
+    edges:
+      - {from: {name: UseMeasure}, to: {name: Measure}}
+
+- id: go/encoding/empty-comment-and-import-only-files
+  intent: An empty file, a comment-only file and an imports-only file produce no components and break nothing else.
+  constructs: [source_file, comment, import_declaration, DIM-ENC-4]
+  status: pass
+  files:
+    misc/empty.go: ""
+    misc/comment.go: |
+      // Package misc holds helpers.
+      // Nothing is declared here.
+    misc/imports.go: |
+      package misc
+
+      import (
+      	_ "embed"
+      	"fmt"
+      )
+    misc/real.go: |
+      package misc
+
+      func Real() int { return 7 }
+  expect:
+    components:
+      - {kind: function, name: Real}
+    absent:
+      - {file: misc/empty.go}
+      - {file: misc/comment.go}
+      - {name: fmt}
+      - {name: embed}

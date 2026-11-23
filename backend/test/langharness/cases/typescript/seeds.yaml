@@ -1,0 +1,151 @@
+- id: typescript/seeds/class-field-arrow
+  intent: A class field holding an arrow function is a method named after the field, and its this.save() call reaches the class's save.
+  constructs: [public_field_definition, arrow_function, this, DIM-K-2, DIM-K-6, DIM-CALL-2]
+  status: known_gap
+  gap: The field arrow becomes a method named anonymous, and this.save() has no edge.
+  files:
+    src/editor.ts: |
+      export class Editor {
+        save(): void {}
+        handleKey = () => this.save();
+      }
+  expect:
+    components:
+      - {kind: method, name: save, parent: Editor, line: 2}
+      - {kind: method, name: handleKey, parent: Editor, line: 3}
+    absent:
+      - {name: anonymous}
+    edges:
+      - {from: {name: handleKey}, to: {name: save}}
+  current:
+    components:
+      - {kind: method, name: anonymous, parent: Editor, line: 3}
+    absent:
+      - {name: handleKey}
+    edges: []
+
+- id: typescript/seeds/private-name-method
+  intent: Methods with private names keep their names (#flush, #reset) the way the JavaScript parser does.
+  constructs: [private_property_identifier, method_definition, DIM-K-6]
+  status: known_gap
+  gap: Methods with a private name are both named anonymous.
+  files:
+    src/buffer.ts: |
+      export class Buffer {
+        #flush(): void {}
+        #reset(): void {}
+        close(): void {}
+      }
+  expect:
+    components:
+      - {kind: method, name: "#flush", parent: Buffer, line: 2}
+      - {kind: method, name: "#reset", parent: Buffer, line: 3}
+      - {kind: method, name: close, parent: Buffer, line: 4}
+  current:
+    components:
+      - {kind: method, name: anonymous, parent: Buffer, line: 2}
+      - {kind: method, name: anonymous, parent: Buffer, line: 3}
+      - {kind: method, name: close, parent: Buffer, line: 4}
+
+- id: typescript/seeds/generic-function-call
+  intent: A call with explicit type arguments reaches the generic function, and a generic class keeps its methods.
+  constructs: [type_parameters, type_arguments, call_expression, DIM-ID-4, DIM-CALL-1]
+  status: pass
+  e2e: true
+  files:
+    src/box.ts: |
+      export class TsBox<T> {
+        tsUnwrap(value: T): T {
+          return value;
+        }
+      }
+      export function tsWrap<T>(value: T): T[] {
+        return [value];
+      }
+      export function tsWrapName(name: string): string[] {
+        return tsWrap<string>(name);
+      }
+  expect:
+    components:
+      - {kind: class, name: TsBox, parent: null, line: 1}
+      - {kind: method, name: tsUnwrap, parent: TsBox, line: 2}
+      - {kind: function, name: tsWrap, parent: null, line: 6}
+      - {kind: function, name: tsWrapName, parent: null, line: 9}
+    edges:
+      - {from: {name: tsWrapName}, to: {name: tsWrap}}
+
+- id: typescript/seeds/export-default
+  intent: Default-exported function and class declarations keep their names.
+  constructs: [export_statement, function_declaration, class_declaration, DIM-K-1]
+  status: pass
+  files:
+    src/handler.ts: |
+      export default function handleRequest(path: string): string {
+        return path;
+      }
+    src/store.ts: |
+      export default class Store {
+        get(key: string): string { return key; }
+      }
+  expect:
+    components:
+      - {kind: function, name: handleRequest, parent: null, line: 1}
+      - {kind: class, name: Store, parent: null, line: 1}
+      - {kind: method, name: get, parent: Store, line: 2}
+    absent:
+      - {name: default}
+
+- id: typescript/seeds/self-recursion-other-file
+  intent: A self-recursive call does not link to a same-named function in another file.
+  constructs: [call_expression, DIM-CALL-15, DIM-CALL-1]
+  status: known_gap
+  gap: The self-recursive call in math/fact.ts links to the unrelated factorial in legacy/fact.ts.
+  files:
+    src/math/fact.ts: |
+      export function factorial(n: number): number {
+        return n <= 1 ? 1 : n * factorial(n - 1);
+      }
+    src/legacy/fact.ts: |
+      export function factorial(n: number): number {
+        return 1;
+      }
+  expect:
+    components:
+      - {kind: function, name: factorial, file: src/math/fact.ts}
+      - {kind: function, name: factorial, file: src/legacy/fact.ts}
+    no_edges:
+      - {from: {name: factorial, file: src/math/fact.ts}, to: {name: factorial, file: src/legacy/fact.ts}}
+  current:
+    edges:
+      - {from: {name: factorial, file: src/math/fact.ts}, to: {name: factorial, file: src/legacy/fact.ts}}
+  metamorphic_gaps:
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-4: With copies of both files the self-recursive call links to a copy instead.
+    MR-8a: After a refresh the wrong edge disappears, so the result depends on the order components were indexed in.
+
+- id: typescript/seeds/object-literal-methods
+  intent: Methods of an exported object literal are members of the object, and a call between them through the object name resolves, as in the JavaScript parser.
+  constructs: [object, pair, method_definition, DIM-K-2]
+  status: known_gap
+  gap: The shorthand method becomes a parentless function, the arrow-valued property becomes a parentless function named anonymous, and api.baseUrl() has no edge.
+  files:
+    src/api.ts: |
+      export const api = {
+        baseUrl(): string {
+          return "/v1";
+        },
+        ordersUrl: () => api.baseUrl() + "/orders",
+      };
+  expect:
+    components:
+      - {kind: constant, name: api, parent: null, line: 1}
+      - {kind: method, name: baseUrl, parent: api, line: 2}
+      - {kind: method, name: ordersUrl, parent: api, line: 5}
+    edges:
+      - {from: {name: ordersUrl}, to: {name: baseUrl}}
+  current:
+    components:
+      - {kind: constant, name: api, parent: null, line: 1}
+      - {kind: function, name: baseUrl, parent: null, line: 2}
+      - {kind: function, name: anonymous, parent: null, line: 5}
+    edges: []

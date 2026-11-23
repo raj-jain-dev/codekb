@@ -1,0 +1,311 @@
+- id: rust/calls/bare-call-same-file-e2e
+  intent: A bare call to a function in the same file reaches it.
+  constructs: [call_expression, function_item, DIM-CALL-1]
+  status: pass
+  e2e: true
+  files:
+    src/rsinvoice.rs: |
+      fn rs_invoice_tax(rs_amount: u64) -> u64 {
+          rs_amount / 10
+      }
+
+      pub fn rs_invoice_total(rs_amount: u64) -> u64 {
+          rs_amount + rs_invoice_tax(rs_amount)
+      }
+  expect:
+    components:
+      - {kind: function, name: rs_invoice_tax, line: 1}
+      - {kind: function, name: rs_invoice_total, line: 5}
+    edges:
+      - {from: {name: rs_invoice_total}, to: {name: rs_invoice_tax}}
+
+- id: rust/calls/bare-call-through-use-other-file
+  intent: A bare call to a function imported with use from another file reaches it, not a same-named function in a third module.
+  constructs: [use_declaration, scoped_identifier, DIM-CALL-1]
+  status: known_gap
+  gap: The use path is not used to pick the target; clamp() resolves to the same-named function in legacy.rs.
+  metamorphic_gaps:
+    MR-8a: A refresh resolves calls differently from a full index of the same tree.
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-4: "use crate::util::clamp is matched by module path only, so a copy at aaa_shadow/src/util.rs (another crate) takes the edge; mod util; in src/lib.rs names src/util.rs."
+  files:
+    src/lib.rs: |
+      mod util;
+      mod legacy;
+
+      use crate::util::clamp;
+
+      pub fn price(n: i32) -> i32 {
+          clamp(n)
+      }
+    src/util.rs: |
+      pub fn clamp(n: i32) -> i32 {
+          if n < 0 { 0 } else { n }
+      }
+    src/legacy.rs: |
+      pub fn clamp(n: i32) -> i32 {
+          n.max(1)
+      }
+  expect:
+    edges:
+      - {from: {name: price}, to: {name: clamp, file: src/util.rs}}
+    no_edges:
+      - {from: {name: price}, to: {name: clamp, file: src/legacy.rs}}
+  current:
+    edges:
+      - {from: {name: price}, to: {name: clamp, file: src/legacy.rs}}
+
+- id: rust/calls/self-call-not-other-impl
+  intent: self.load() inside impl Service reaches Service::load, not Repo::load.
+  constructs: [field_expression, self, impl_item, DIM-CALL-2]
+  status: pass
+  files:
+    src/service.rs: |
+      pub struct Repo;
+      pub struct Service;
+
+      impl Repo {
+          fn load(&self) -> u32 {
+              1
+          }
+      }
+
+      impl Service {
+          fn load(&self) -> u32 {
+              2
+          }
+
+          pub fn run(&self) -> u32 {
+              self.load()
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: run}, to: {name: load, parent: Service}}
+    no_edges:
+      - {from: {name: run}, to: {name: load, parent: Repo}}
+
+- id: rust/calls/self-call-when-other-impl-declared-later
+  intent: self.load() reaches its own impl's load even when another type's impl with load comes later in the file.
+  constructs: [field_expression, self, impl_item, DIM-CALL-2]
+  status: known_gap
+  gap: "self.load() links to the load of whichever impl is declared last in the file (Repo), not the caller's own impl."
+  files:
+    src/order.rs: |
+      pub struct Service;
+      pub struct Repo;
+
+      impl Service {
+          fn load(&self) -> u32 {
+              2
+          }
+
+          pub fn run(&self) -> u32 {
+              self.load()
+          }
+      }
+
+      impl Repo {
+          fn load(&self) -> u32 {
+              1
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: run}, to: {name: load, parent: Service}}
+    no_edges:
+      - {from: {name: run}, to: {name: load, parent: Repo}}
+  current:
+    components:
+      - {kind: class, name: Service, parent: null, line: 1}
+      - {kind: class, name: Repo, parent: null, line: 2}
+      - {kind: method, name: load, parent: Service, line: 5}
+      - {kind: method, name: run, parent: Service, line: 9}
+      - {kind: method, name: load, parent: Repo, line: 15}
+    edges:
+      - {from: {name: run}, to: {name: load, file: src/order.rs, line: 15}}
+
+- id: rust/calls/self-type-associated-call
+  intent: Self::new() inside an impl reaches that type's new, not another type's new.
+  constructs: [scoped_identifier, DIM-CALL-4]
+  status: known_gap
+  gap: "Self::new() produces no edge."
+  files:
+    src/config.rs: |
+      pub struct Config;
+      pub struct Cache;
+
+      impl Cache {
+          pub fn new() -> Cache {
+              Cache
+          }
+      }
+
+      impl Config {
+          pub fn new() -> Config {
+              Config
+          }
+
+          pub fn default_config() -> Config {
+              Self::new()
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: default_config}, to: {name: new, parent: Config}}
+    no_edges:
+      - {from: {name: default_config}, to: {name: new, parent: Cache}}
+  current:
+    components:
+      - {kind: class, name: Config, parent: null, line: 1}
+      - {kind: class, name: Cache, parent: null, line: 2}
+      - {kind: method, name: new, parent: Cache, line: 5}
+      - {kind: method, name: new, parent: Config, line: 11}
+      - {kind: method, name: default_config, parent: Config, line: 15}
+
+- id: rust/calls/type-associated-call
+  intent: Config::new() reaches Config's new, not Cache's new.
+  constructs: [scoped_identifier, DIM-CALL-4]
+  status: pass
+  files:
+    src/build.rs: |
+      pub struct Config;
+      pub struct Cache;
+
+      impl Config {
+          pub fn new() -> Config {
+              Config
+          }
+      }
+
+      impl Cache {
+          pub fn new() -> Cache {
+              Cache
+          }
+      }
+
+      pub fn build() -> Config {
+          Config::new()
+      }
+  expect:
+    edges:
+      - {from: {name: build}, to: {name: new, parent: Config}}
+    no_edges:
+      - {from: {name: build}, to: {name: new, parent: Cache}}
+
+- id: rust/calls/module-path-call-other-file
+  intent: geometry::area() and crate::geometry::area() reach area in the geometry module file.
+  constructs: [scoped_identifier, crate, mod_item, DIM-CALL-4, DIM-CALL-1]
+  status: known_gap
+  gap: "geometry::area() and crate::geometry::area() to a function in another file produce no edge."
+  files:
+    src/lib.rs: |
+      mod geometry;
+
+      pub fn plot(w: u32) -> u32 {
+          geometry::area(w)
+      }
+
+      pub fn plot_twice(w: u32) -> u32 {
+          crate::geometry::area(w) * 2
+      }
+    src/geometry.rs: |
+      pub fn area(w: u32) -> u32 {
+          w * w
+      }
+  expect:
+    edges:
+      - {from: {name: plot}, to: {name: area}}
+      - {from: {name: plot_twice}, to: {name: area}}
+  current:
+    components:
+      - {kind: function, name: plot, parent: null, file: src/lib.rs, line: 3}
+      - {kind: function, name: plot_twice, parent: null, file: src/lib.rs, line: 7}
+      - {kind: function, name: area, parent: null, file: src/geometry.rs, line: 1}
+
+- id: rust/calls/crate-nested-path-call
+  intent: crate::a::b::run() reaches run in nested module a::b, not a same-named run elsewhere.
+  constructs: [scoped_identifier, crate, mod_item, DIM-CALL-4]
+  status: known_gap
+  gap: "crate::a::b::run() produces no edge, and functions in inline modules are stored as methods."
+  files:
+    src/lib.rs: |
+      pub mod a {
+          pub mod b {
+              pub fn run() -> u32 {
+                  1
+              }
+          }
+      }
+
+      pub mod c {
+          pub fn run() -> u32 {
+              2
+          }
+      }
+
+      pub fn start() -> u32 {
+          crate::a::b::run()
+      }
+  expect:
+    components:
+      - {kind: function, name: run, line: 3}
+      - {kind: function, name: run, line: 10}
+    edges:
+      - {from: {name: start}, to: {name: run, line: 3}}
+    no_edges:
+      - {from: {name: start}, to: {name: run, line: 10}}
+  current:
+    components:
+      - {kind: method, name: run, parent: b, line: 3}
+      - {kind: method, name: run, parent: c, line: 10}
+      - {kind: function, name: start, parent: null, line: 15}
+
+- id: rust/calls/module-path-call-inline-module
+  intent: A call through an inline module path reaches the function in that module, not a same-named free function.
+  constructs: [scoped_identifier, mod_item, DIM-CALL-4]
+  status: pass
+  files:
+    src/lib.rs: |
+      fn parse() -> u32 {
+          0
+      }
+
+      mod reader {
+          pub fn parse() -> u32 {
+              1
+          }
+      }
+
+      pub fn load() -> u32 {
+          reader::parse()
+      }
+  expect:
+    edges:
+      - {from: {name: load}, to: {name: parse, line: 6}}
+    no_edges:
+      - {from: {name: load}, to: {name: parse, line: 1}}
+
+- id: rust/calls/super-path-call
+  intent: super::helper() from a nested module reaches the parent module's helper.
+  constructs: [super, scoped_identifier, DIM-CALL-4]
+  status: known_gap
+  gap: "super::helper() produces no edge."
+  files:
+    src/lib.rs: |
+      fn helper() -> u32 {
+          1
+      }
+
+      mod nested {
+          pub fn call_parent() -> u32 {
+              super::helper()
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: call_parent}, to: {name: helper}}
+  current:
+    components:
+      - {kind: function, name: helper, parent: null, line: 1}
+      - {kind: method, name: call_parent, parent: nested, line: 6}

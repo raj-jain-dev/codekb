@@ -1,0 +1,285 @@
+- id: go/identity/same-stem-different-packages
+  intent: Two user.go files in packages billing and accounts each declare User and New; all four stay distinct.
+  constructs: [type_spec, function_declaration, package_clause, DIM-ID-1]
+  status: pass
+  files:
+    billing/user.go: |
+      package billing
+
+      type User struct {
+      	ID string
+      }
+
+      func New() *User {
+      	return &User{}
+      }
+    accounts/user.go: |
+      package accounts
+
+      type User struct {
+      	Email string
+      }
+
+      func New() *User {
+      	return &User{}
+      }
+  expect:
+    components:
+      - {name: User, file: billing/user.go, line: 3}
+      - {name: User, file: accounts/user.go, line: 3}
+      - {kind: function, name: New, file: billing/user.go, line: 7}
+      - {kind: function, name: New, file: accounts/user.go, line: 7}
+    closed_edges: false
+
+- id: go/identity/same-name-different-packages
+  intent: A function Total in packages billing and report stays distinct, and a bare call in billing reaches billing's Total.
+  constructs: [function_declaration, DIM-ID-2]
+  status: pass
+  files:
+    billing/invoice.go: |
+      package billing
+
+      func Total(amounts []int) int {
+      	sum := 0
+      	for _, a := range amounts {
+      		sum += a
+      	}
+      	return sum
+      }
+
+      func Settle(amounts []int) int {
+      	return Total(amounts)
+      }
+    report/summary.go: |
+      package report
+
+      func Total(rows int) int {
+      	return rows
+      }
+  expect:
+    components:
+      - {kind: function, name: Total, file: billing/invoice.go, line: 3}
+      - {kind: function, name: Total, file: report/summary.go, line: 3}
+    edges:
+      - {from: {name: Settle}, to: {name: Total, file: billing/invoice.go}}
+    no_edges:
+      - {from: {name: Settle}, to: {name: Total, file: report/summary.go}}
+
+- id: go/identity/same-method-two-types-one-file
+  intent: Close declared on two receiver types in one file gives two methods, each with its own type as parent.
+  constructs: [method_declaration, DIM-ID-3]
+  status: known_gap
+  gap: "Go methods get no parent, so the receiver type is lost (the ID keeps it but parent_component is None)."
+  files:
+    store/handles.go: |
+      package store
+
+      type FileHandle struct{}
+
+      type SocketHandle struct{}
+
+      func (f *FileHandle) Close() error {
+      	return nil
+      }
+
+      func (s *SocketHandle) Close() error {
+      	return nil
+      }
+  expect:
+    components:
+      - {name: FileHandle, line: 3}
+      - {name: SocketHandle, line: 5}
+      - {kind: method, name: Close, parent: FileHandle, line: 7}
+      - {kind: method, name: Close, parent: SocketHandle, line: 11}
+  current:
+    components:
+      - {kind: constant, name: FileHandle, parent: null, line: 3}
+      - {kind: constant, name: SocketHandle, parent: null, line: 5}
+      - {kind: method, name: Close, parent: null, line: 7}
+      - {kind: method, name: Close, parent: null, line: 11}
+
+- id: go/identity/local-type-same-name-as-package-type
+  intent: A type declared inside a function body does not collide with, or replace, the package-level type of the same name.
+  constructs: [type_declaration, DIM-ID-5]
+  status: known_gap
+  gap: "A type declared inside a function body is extracted with the package-level ID and overwrites the package-level type."
+  files:
+    ledger/rows.go: |
+      package ledger
+
+      type Row struct {
+      	Amount int
+      }
+
+      func Summarize() int {
+      	type Row struct {
+      		Label string
+      	}
+      	r := Row{Label: "x"}
+      	return len(r.Label)
+      }
+  expect:
+    components:
+      - {name: Row, line: 3}
+      - {kind: function, name: Summarize, line: 7}
+  current:
+    components:
+      - {kind: constant, name: Row, parent: null, line: 8}
+      - {kind: function, name: Summarize, parent: null, line: 7}
+    invariants_violated: [INV-1]
+
+- id: go/identity/several-func-literals-one-scope
+  intent: Several function literals in one function are not components and their calls belong to the enclosing function.
+  constructs: [func_literal, DIM-ID-6, DIM-CALL-9]
+  status: pass
+  files:
+    jobs/pipeline.go: |
+      package jobs
+
+      func fetch() {}
+      func parse() {}
+
+      func Pipeline() {
+      	first := func() { fetch() }
+      	second := func() { parse() }
+      	first()
+      	second()
+      }
+  expect:
+    components:
+      - {kind: function, name: fetch}
+      - {kind: function, name: parse}
+      - {kind: function, name: Pipeline}
+    absent:
+      - {name: first}
+      - {name: second}
+    edges:
+      - {from: {name: Pipeline}, to: {name: fetch}}
+      - {from: {name: Pipeline}, to: {name: parse}}
+
+- id: go/identity/receiver-methods-different-types
+  intent: Load on a pointer receiver and Load on a value receiver of another type are two methods with distinct parents.
+  constructs: [method_declaration, pointer_type, DIM-ID-7]
+  status: known_gap
+  gap: "Go methods get no parent, so pointer and value receiver methods named Load are indistinguishable by parent."
+  files:
+    data/load.go: |
+      package data
+
+      type Service struct{}
+      type Repo struct{}
+
+      func (s *Service) Load() string {
+      	return "service"
+      }
+
+      func (r Repo) Load() string {
+      	return "repo"
+      }
+  expect:
+    components:
+      - {kind: method, name: Load, parent: Service, line: 6}
+      - {kind: method, name: Load, parent: Repo, line: 10}
+  current:
+    components:
+      - {kind: constant, name: Service, parent: null, line: 3}
+      - {kind: constant, name: Repo, parent: null, line: 4}
+      - {kind: method, name: Load, parent: null, line: 6}
+      - {kind: method, name: Load, parent: null, line: 10}
+
+- id: go/identity/init-in-several-files
+  intent: init declared in several files of one package gives one function per file, none overwriting another.
+  constructs: [function_declaration, DIM-ID-9, DIM-ID-10]
+  status: pass
+  files:
+    config/defaults.go: |
+      package config
+
+      var Port int
+
+      func init() {
+      	Port = 8080
+      }
+    config/env.go: |
+      package config
+
+      var Host string
+
+      func init() {
+      	Host = "localhost"
+      }
+  expect:
+    components:
+      - {kind: function, name: init, file: config/defaults.go, line: 5}
+      - {kind: function, name: init, file: config/env.go, line: 5}
+      - {kind: variable, name: Port}
+      - {kind: variable, name: Host}
+
+- id: go/identity/build-tagged-alternatives
+  intent: The same function defined in two build-tagged files gives one component per file.
+  constructs: [function_declaration, comment, DIM-ID-9, DIM-K-3]
+  status: pass
+  files:
+    platform/open_linux.go: |
+      //go:build linux
+
+      package platform
+
+      func openDevice() string {
+      	return "/dev/null"
+      }
+    platform/open_windows.go: |
+      //go:build windows
+
+      package platform
+
+      func openDevice() string {
+      	return "NUL"
+      }
+  expect:
+    components:
+      - {kind: function, name: openDevice, file: platform/open_linux.go, line: 5}
+      - {kind: function, name: openDevice, file: platform/open_windows.go, line: 5}
+
+- id: go/identity/methods-split-across-files
+  intent: Methods of one type declared in two files of the same package all attach to that type.
+  constructs: [method_declaration, DIM-CALL-1]
+  status: known_gap
+  gap: "Go methods get no parent, and receiver calls c.Add() and c.Count() produce no edge."
+  files:
+    cart/cart.go: |
+      package cart
+
+      type Cart struct {
+      	items []string
+      }
+
+      func (c *Cart) Add(item string) {
+      	c.items = append(c.items, item)
+      }
+    cart/cart_total.go: |
+      package cart
+
+      func (c *Cart) Count() int {
+      	return len(c.items)
+      }
+
+      func (c *Cart) AddAndCount(item string) int {
+      	c.Add(item)
+      	return c.Count()
+      }
+  expect:
+    components:
+      - {name: Cart}
+      - {kind: method, name: Add, parent: Cart, file: cart/cart.go}
+      - {kind: method, name: Count, parent: Cart, file: cart/cart_total.go}
+      - {kind: method, name: AddAndCount, parent: Cart, file: cart/cart_total.go}
+    edges:
+      - {from: {name: AddAndCount}, to: {name: Add}}
+      - {from: {name: AddAndCount}, to: {name: Count}}
+  current:
+    components:
+      - {kind: constant, name: Cart, parent: null, file: cart/cart.go, line: 3}
+      - {kind: method, name: Add, parent: null, file: cart/cart.go, line: 7}
+      - {kind: method, name: Count, parent: null, file: cart/cart_total.go, line: 3}
+      - {kind: method, name: AddAndCount, parent: null, file: cart/cart_total.go, line: 7}

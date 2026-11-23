@@ -1,0 +1,340 @@
+- id: java/identity/same-class-two-maven-modules
+  intent: Two classes named User in different Maven modules and packages stay distinct, and each bare call stays in its own class.
+  constructs: [DIM-ID-1, DIM-ID-2, package_declaration, class_declaration]
+  status: pass
+  files:
+    moduleA/src/main/java/com/x/User.java: |
+      package com.x;
+
+      public class User {
+          String label() { return "x"; }
+          String describe() { return label(); }
+      }
+    moduleB/src/main/java/com/y/User.java: |
+      package com.y;
+
+      public class User {
+          String label() { return "y"; }
+          String describe() { return label(); }
+      }
+  expect:
+    components:
+      - {kind: class, name: User, file: moduleA/src/main/java/com/x/User.java}
+      - {kind: class, name: User, file: moduleB/src/main/java/com/y/User.java}
+      - {kind: method, name: label, parent: User, count: 2}
+      - {kind: method, name: describe, parent: User, count: 2}
+    edges:
+      - {from: {name: describe, file: moduleA/src/main/java/com/x/User.java}, to: {name: label, file: moduleA/src/main/java/com/x/User.java}}
+      - {from: {name: describe, file: moduleB/src/main/java/com/y/User.java}, to: {name: label, file: moduleB/src/main/java/com/y/User.java}}
+
+- id: java/identity/same-class-two-packages-import
+  intent: A caller that imports one of two same-named classes reaches the imported class's method, not the other one.
+  constructs: [DIM-ID-2, DIM-CALL-5, import_declaration]
+  status: known_gap
+  gap: The single-type import is ignored; the call goes to the same-package Invoice.close instead of the imported one.
+  files:
+    src/main/java/com/shop/billing/Invoice.java: |
+      package com.shop.billing;
+
+      public class Invoice {
+          public void close() {}
+      }
+    src/main/java/com/shop/archive/Invoice.java: |
+      package com.shop.archive;
+
+      public class Invoice {
+          public void close() {}
+      }
+    src/main/java/com/shop/billing/Checkout.java: |
+      package com.shop.billing;
+
+      import com.shop.archive.Invoice;
+
+      public class Checkout {
+          void finish(Invoice invoice) {
+              invoice.close();
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: Invoice, count: 2}
+      - {kind: method, name: close, file: src/main/java/com/shop/archive/Invoice.java}
+      - {kind: method, name: close, file: src/main/java/com/shop/billing/Invoice.java}
+    edges:
+      - {from: {name: finish}, to: {name: close, file: src/main/java/com/shop/archive/Invoice.java}}
+    no_edges:
+      - {from: {name: finish}, to: {name: close, file: src/main/java/com/shop/billing/Invoice.java}}
+  metamorphic_gaps:
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-8a: A refresh resolves the call to a different Invoice.close than a full index does.
+  current:
+    edges:
+      - {from: {name: finish}, to: {name: close, file: src/main/java/com/shop/billing/Invoice.java}}
+
+- id: java/identity/same-method-two-classes-one-file
+  intent: Two classes in one file with a same-named method keep both methods, and each unqualified call stays in its own class.
+  constructs: [DIM-ID-3, method_declaration]
+  status: known_gap
+  gap: The unqualified reset() in ItemCounter resolves to OrderCounter.reset, the first same-named method in the file.
+  files:
+    src/main/java/com/shop/Counters.java: |
+      package com.shop;
+
+      class OrderCounter {
+          void reset() {}
+          void rollover() { reset(); }
+      }
+
+      class ItemCounter {
+          void reset() {}
+          void rollover() { reset(); }
+      }
+  expect:
+    components:
+      - {kind: method, name: reset, parent: OrderCounter}
+      - {kind: method, name: reset, parent: ItemCounter}
+      - {kind: method, name: rollover, parent: OrderCounter}
+      - {kind: method, name: rollover, parent: ItemCounter}
+    edges:
+      - {from: {name: rollover, parent: OrderCounter}, to: {name: reset, parent: OrderCounter}}
+      - {from: {name: rollover, parent: ItemCounter}, to: {name: reset, parent: ItemCounter}}
+  current:
+    edges:
+      - {from: {name: rollover, parent: OrderCounter}, to: {name: reset, parent: OrderCounter}}
+      - {from: {name: rollover, parent: ItemCounter}, to: {name: reset, parent: OrderCounter}}
+  metamorphic_gaps:
+    MR-4: Adding an unrelated copy of the file under another package changes where ItemCounter.rollover's reset() call resolves.
+
+- id: java/identity/overload-arity
+  intent: Overloads that differ by arity stay distinct, and each call reaches its own overload.
+  constructs: [DIM-ID-4, method_declaration]
+  status: known_gap
+  gap: Both overloads are kept, but both calls resolve to the first overload, so the two-argument call has no edge to its target.
+  files:
+    src/main/java/com/shop/OrderService.java: |
+      package com.shop;
+
+      class OrderService {
+          void save(int id) {}
+          void save(int id, boolean force) {}
+          void submit(int id) {
+              save(id);
+              save(id, true);
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: save, parent: OrderService, line: 4}
+      - {kind: method, name: save, parent: OrderService, line: 5}
+    edges:
+      - {from: {name: submit}, to: {name: save, line: 4}}
+      - {from: {name: submit}, to: {name: save, line: 5}}
+  current:
+    edges:
+      - {from: {name: submit}, to: {name: save, line: 4}}
+
+- id: java/identity/overload-parameter-type
+  intent: Overloads that differ only by parameter type stay distinct, and each call reaches the overload its argument type selects.
+  constructs: [DIM-ID-4, method_declaration]
+  status: known_gap
+  gap: Both overloads are kept, but render("total") resolves to render(int) instead of render(String).
+  files:
+    src/main/java/com/shop/Formatter.java: |
+      package com.shop;
+
+      class Formatter {
+          String render(int amount) { return "n"; }
+          String render(String text) { return "s"; }
+          void print() {
+              render(42);
+              render("total");
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: render, parent: Formatter, line: 4}
+      - {kind: method, name: render, parent: Formatter, line: 5}
+    edges:
+      - {from: {name: print}, to: {name: render, line: 4}}
+      - {from: {name: print}, to: {name: render, line: 5}}
+  current:
+    edges:
+      - {from: {name: print}, to: {name: render, line: 4}}
+
+- id: java/identity/overload-generic-parameter
+  intent: Overloads that differ only by generic type argument (List of String vs Map) stay distinct components.
+  constructs: [DIM-ID-4, type_parameters, generic_type]
+  status: pass
+  files:
+    src/main/java/com/shop/Importer.java: |
+      package com.shop;
+
+      import java.util.List;
+      import java.util.Map;
+
+      class Importer {
+          void load(List<String> rows) {}
+          void load(Map<String, Integer> rows) {}
+          <T extends Comparable<T>> void load(T[] rows) {}
+      }
+  expect:
+    components:
+      - {kind: method, name: load, parent: Importer, line: 7}
+      - {kind: method, name: load, parent: Importer, line: 8}
+      - {kind: method, name: load, parent: Importer, line: 9}
+
+- id: java/identity/same-name-nested-depths
+  intent: A method named refresh in an outer class, a static nested class and an inner class of that keeps three distinct components with the right parents.
+  constructs: [DIM-ID-5, DIM-K-2, class_declaration, class_body]
+  status: pass
+  files:
+    src/main/java/com/shop/Catalog.java: |
+      package com.shop;
+
+      class Catalog {
+          void refresh() {}
+
+          static class Section {
+              void refresh() {}
+
+              class Shelf {
+                  void refresh() {}
+              }
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: Catalog, parent: null}
+      - {kind: class, name: Section, parent: Catalog}
+      - {kind: class, name: Shelf, parent: Section}
+      - {kind: method, name: refresh, parent: Catalog, line: 4}
+      - {kind: method, name: refresh, parent: Section, line: 7}
+      - {kind: method, name: refresh, parent: Shelf, line: 10}
+
+- id: java/identity/several-lambdas-one-method
+  intent: Several lambdas in one method do not become components, and the calls inside each are attributed to the enclosing method.
+  constructs: [DIM-ID-6, DIM-CALL-9, lambda_expression]
+  status: pass
+  files:
+    src/main/java/com/shop/Pipeline.java: |
+      package com.shop;
+
+      import java.util.List;
+
+      class Pipeline {
+          String clean(String s) { return s; }
+          boolean keep(String s) { return true; }
+          void process(List<String> rows) {
+              rows.stream()
+                  .filter(r -> keep(r))
+                  .map(r -> clean(r))
+                  .forEach(r -> {});
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: process, parent: Pipeline}
+    absent:
+      - {name: r}
+    edges:
+      - {from: {name: process}, to: {name: keep}}
+      - {from: {name: process}, to: {name: clean}}
+
+- id: java/identity/two-anonymous-classes-one-method
+  intent: Two anonymous Runnable classes in one method do not become members of the enclosing class, and do not collide with each other.
+  constructs: [DIM-ID-6, object_creation_expression, class_body]
+  status: known_gap
+  gap: Methods of anonymous classes are recorded as members of the enclosing class Scheduler, so Scheduler appears to declare run() twice.
+  files:
+    src/main/java/com/shop/Scheduler.java: |
+      package com.shop;
+
+      class Scheduler {
+          void sendReminder() {}
+          void purgeCache() {}
+          void schedule() {
+              Runnable first = new Runnable() {
+                  public void run() { sendReminder(); }
+              };
+              Runnable second = new Runnable() {
+                  public void run() { purgeCache(); }
+              };
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: schedule, parent: Scheduler}
+    absent:
+      - {name: run, parent: Scheduler}
+      - {name: first}
+      - {name: second}
+    closed_edges: false
+  current:
+    components:
+      - {kind: method, name: run, parent: Scheduler, count: 2}
+    edges:
+      - {from: {name: run, line: 8}, to: {name: sendReminder}}
+      - {from: {name: run, line: 11}, to: {name: purgeCache}}
+
+- id: java/identity/same-local-class-two-methods
+  intent: The same local class name declared in two methods yields two distinct components scoped to their methods, with no overwrite.
+  constructs: [DIM-ID-9, DIM-K-2, class_declaration, block]
+  status: known_gap
+  gap: Local classes get the enclosing class as parent, so the two Step classes share one ID and the first is overwritten.
+  files:
+    src/main/java/com/shop/Workflow.java: |
+      package com.shop;
+
+      class Workflow {
+          void approve() {
+              class Step {
+                  void apply() {}
+              }
+              new Step().apply();
+          }
+          void reject() {
+              class Step {
+                  void apply() {}
+              }
+              new Step().apply();
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: Step, parent: approve}
+      - {kind: class, name: Step, parent: reject}
+      - {kind: method, name: apply, parent: Step, count: 2}
+    absent:
+      - {name: Step, parent: Workflow}
+  current:
+    components:
+      - {kind: class, name: Step, parent: Workflow, line: 11}
+      - {kind: method, name: apply, parent: Step, count: 2}
+    invariants_violated: [INV-1]
+
+- id: java/identity/stable-ids-across-runs
+  intent: Analyzing the same small class twice yields identical IDs and edges.
+  constructs: [DIM-ID-10, class_declaration, method_invocation]
+  status: pass
+  e2e: true
+  files:
+    src/main/java/com/jvshop/JvLedger.java: |
+      package com.jvshop;
+
+      public class JvLedger {
+          private int jvBalance;
+
+          int jvTotal() { return jvBalance; }
+
+          String jvSummary() {
+              return "total=" + jvTotal();
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: JvLedger, parent: null}
+      - {kind: variable, name: jvBalance, parent: JvLedger}
+      - {kind: method, name: jvTotal, parent: JvLedger}
+      - {kind: method, name: jvSummary, parent: JvLedger}
+    edges:
+      - {from: {name: jvSummary}, to: {name: jvTotal}}

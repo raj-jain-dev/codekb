@@ -1,0 +1,581 @@
+- id: cpp/calls/bare-same-file
+  intent: A bare call to a free function in the same file reaches it.
+  constructs: [call_expression, function_definition, DIM-CALL-1]
+  status: pass
+  e2e: true
+  files:
+    shop/cpp_cart.cpp: |
+      int cppLinePrice(int qty, int unit) {
+          return qty * unit;
+      }
+      int cppCartTotal(int qty, int unit) {
+          return cppLinePrice(qty, unit) + 5;
+      }
+  expect:
+    components:
+      - {kind: function, name: cppLinePrice, line: 1, language: cpp}
+      - {kind: function, name: cppCartTotal, line: 4, language: cpp}
+    edges:
+      - {from: {name: cppCartTotal}, to: {name: cppLinePrice}}
+- id: cpp/calls/bare-other-file-via-header
+  intent: A call to a free function declared in a header and defined in another .cpp reaches the definition.
+  constructs: [preproc_include, declaration, call_expression, DIM-CALL-1]
+  status: pass
+  metamorphic_skip:
+    MR-4: "The file declares no namespace, so the shadow copy adds a second global definition of the same function and the cross-file call becomes genuinely ambiguous."
+  metamorphic_gaps:
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-8a: "After a refresh the call resolves to the header prototype instead of the definition, because the first same-named candidate wins and the order differs."
+  files:
+    lib/crc.hpp: |
+      #pragma once
+      unsigned crc_step(unsigned crc, int byte);
+    lib/crc.cpp: |
+      #include "crc.hpp"
+      unsigned crc_step(unsigned crc, int byte) {
+          return crc ^ static_cast<unsigned>(byte);
+      }
+    app/frame.cpp: |
+      #include "../lib/crc.hpp"
+      unsigned frame_sum(int b) {
+          return crc_step(0, b);
+      }
+  expect:
+    components:
+      - {kind: function, name: crc_step, file: lib/crc.cpp, line: 2}
+      - {kind: function, name: frame_sum, file: app/frame.cpp, line: 2}
+    edges:
+      - {from: {name: frame_sum}, to: {name: crc_step, file: lib/crc.cpp}}
+    closed_edges: false
+- id: cpp/calls/this-arrow-call
+  intent: A 'this->' call reaches the method of the enclosing class, not a same-named method of another class.
+  constructs: [this, field_expression, call_expression, DIM-CALL-2]
+  status: known_gap
+  gap: A 'this->reset()' call produces no edge.
+  files:
+    svc/cache.cpp: |
+      class Disk {
+      public:
+          void reset() {}
+      };
+      class Cache {
+      public:
+          void reset() {}
+          void clear() {
+              this->reset();
+          }
+      };
+  expect:
+    components:
+      - {kind: method, name: reset, parent: Disk, line: 3}
+      - {kind: method, name: reset, parent: Cache, line: 7}
+      - {kind: method, name: clear, parent: Cache, line: 8}
+    edges:
+      - {from: {name: clear}, to: {name: reset, parent: Cache}}
+    no_edges:
+      - {from: {name: clear}, to: {name: reset, parent: Disk}}
+  current:
+    components:
+      - {kind: method, name: reset, parent: Cache, line: 7}
+    no_edges:
+      - {from: {name: clear}, to: {name: reset}}
+- id: cpp/calls/bare-member-call
+  intent: A bare call to a member inside a method reaches the enclosing class's method, not a same-named method of another class declared first.
+  constructs: [call_expression, identifier, DIM-CALL-2]
+  status: known_gap
+  gap: A bare member call is linked to the same-named method of the first class in the file instead of the enclosing class.
+  metamorphic_gaps:
+    MR-4: "With the shadow copy present the bare call switches to Session::close, so the target depends on the set of files."
+  files:
+    svc/session.cpp: |
+      class Socket {
+      public:
+          void close() {}
+      };
+      class Session {
+      public:
+          void close() {}
+          void end() {
+              close();
+          }
+      };
+  expect:
+    components:
+      - {kind: method, name: close, parent: Socket, line: 3}
+      - {kind: method, name: close, parent: Session, line: 7}
+    edges:
+      - {from: {name: end}, to: {name: close, parent: Session}}
+    no_edges:
+      - {from: {name: end}, to: {name: close, parent: Socket}}
+  current:
+    edges:
+      - {from: {name: end}, to: {name: close, parent: Socket}}
+- id: cpp/calls/base-qualified-call
+  intent: A 'Base::f()' call from an overriding method reaches the base class method, not the override itself.
+  constructs: [base_class_clause, qualified_identifier, DIM-CALL-3]
+  status: pass
+  files:
+    ui/widgets.cpp: |
+      class Widget {
+      public:
+          virtual void draw() {}
+      };
+      class Button : public Widget {
+      public:
+          void draw() override {
+              Widget::draw();
+          }
+      };
+  expect:
+    components:
+      - {kind: class, name: Widget, line: 1}
+      - {kind: class, name: Button, line: 5}
+      - {kind: method, name: draw, parent: Widget, line: 3}
+      - {kind: method, name: draw, parent: Button, line: 7}
+    edges:
+      - {from: {name: draw, parent: Button}, to: {name: draw, parent: Widget}}
+- id: cpp/calls/inherited-bare-call
+  intent: A bare call in a derived class to a method only the base class defines reaches the base method.
+  constructs: [base_class_clause, call_expression, DIM-CALL-3]
+  status: pass
+  metamorphic_gaps:
+    MR-4: Adding copies of the files in another directory retargets or drops calls; resolution ignores scope and imports.
+  files:
+    core/jobs.cpp: |
+      class Task {
+      public:
+          void log() {}
+      };
+      class Printer {
+      public:
+          void log() {}
+      };
+      class Job : public Task {
+      public:
+          void start() { log(); }
+      };
+  expect:
+    components:
+      - {kind: method, name: log, parent: Task, line: 3}
+      - {kind: method, name: log, parent: Printer, line: 7}
+      - {kind: method, name: start, parent: Job, line: 11}
+    edges:
+      - {from: {name: start}, to: {name: log, parent: Task}}
+    no_edges:
+      - {from: {name: start}, to: {name: log, parent: Printer}}
+- id: cpp/calls/static-member-call
+  intent: A 'Type::create()' static member call reaches that class's static method, not another class's create.
+  constructs: [qualified_identifier, storage_class_specifier, DIM-CALL-4]
+  status: pass
+  files:
+    db/conn.cpp: |
+      class Pool {
+      public:
+          static Pool *create() { return nullptr; }
+      };
+      class Thread {
+      public:
+          static Thread *create() { return nullptr; }
+      };
+      void boot() {
+          Pool::create();
+      }
+  expect:
+    components:
+      - {kind: method, name: create, parent: Pool, line: 3, attrs: {is_static: true}}
+      - {kind: method, name: create, parent: Thread, line: 7}
+      - {kind: function, name: boot, line: 9}
+    edges:
+      - {from: {name: boot}, to: {name: create, parent: Pool}}
+    no_edges:
+      - {from: {name: boot}, to: {name: create, parent: Thread}}
+- id: cpp/calls/namespace-qualified-call
+  intent: A 'ns::f()' call reaches the function in that namespace, not a same-named function in another namespace.
+  constructs: [namespace_definition, qualified_identifier, DIM-CALL-4]
+  status: known_gap
+  gap: A 'logs::flush()' call produces no edge.
+  metamorphic_gaps:
+    MR-8c: Removing the copies in a refresh evicts components the remaining file still defines, because their IDs are not file-qualified.
+  files:
+    app/main.cpp: |
+      namespace metrics {
+      void flush() {}
+      }
+      namespace logs {
+      void flush() {}
+      }
+      void shutdown() {
+          logs::flush();
+      }
+  expect:
+    components:
+      - {kind: function, name: flush, line: 2}
+      - {kind: function, name: flush, line: 5}
+      - {kind: function, name: shutdown, line: 7}
+    edges:
+      - {from: {name: shutdown}, to: {name: flush, line: 5}}
+    no_edges:
+      - {from: {name: shutdown}, to: {name: flush, line: 2}}
+  current:
+    no_edges:
+      - {from: {name: shutdown}, to: {name: flush}}
+- id: cpp/calls/using-namespace-call
+  intent: After 'using namespace', an unqualified call reaches the function in that namespace.
+  constructs: [using_declaration, namespace_definition, DIM-CALL-5]
+  status: pass
+  metamorphic_gaps:
+    MR-8c: Removing the copies in a refresh evicts components the remaining file still defines, because their IDs are not file-qualified.
+    MR-4: Adding copies of the files in another directory retargets or drops calls; resolution ignores scope and imports.
+  files:
+    app/report.cpp: |
+      namespace fmt {
+      int pad(int v) { return v + 1; }
+      }
+      using namespace fmt;
+      int report(int v) {
+          return pad(v);
+      }
+  expect:
+    components:
+      - {kind: function, name: pad, line: 2}
+      - {kind: function, name: report, line: 5}
+    edges:
+      - {from: {name: report}, to: {name: pad}}
+- id: cpp/calls/virtual-call-through-base-pointer
+  intent: A virtual call through a base pointer gives no confident edge to an unrelated class that has a same-named method.
+  constructs: [field_expression, virtual_specifier, DIM-CALL-6]
+  status: pass
+  files:
+    geo/shapes.cpp: |
+      class Shape {
+      public:
+          virtual double area() const = 0;
+      };
+      class Report {
+      public:
+          double area() const { return 0; }
+      };
+      double measure(const Shape *s) {
+          return s->area();
+      }
+  expect:
+    components:
+      - {kind: class, name: Shape, line: 1}
+      - {kind: method, name: area, parent: Shape, line: 3, attrs: {is_abstract: true}}
+      - {kind: method, name: area, parent: Report, line: 7}
+      - {kind: function, name: measure, line: 9}
+    no_edges:
+      - {from: {name: measure}, to: {name: area, parent: Report}}
+    open_callers:
+      - {name: measure}
+- id: cpp/calls/constructor-initializer-list
+  intent: Calls in a constructor's member-initializer list and body are attributed to the constructor.
+  constructs: [field_initializer_list, field_initializer, DIM-CALL-8]
+  status: known_gap
+  gap: Constructors are not scanned for calls, so neither the initializer-list call nor the body call has an edge.
+  files:
+    net/client.cpp: |
+      int default_port() { return 80; }
+      int resolve_host() { return 1; }
+      class Client {
+      public:
+          Client() : port_(default_port()) {
+              host_ = resolve_host();
+          }
+      private:
+          int port_;
+          int host_;
+      };
+  expect:
+    components:
+      - {kind: constructor, name: Client, parent: Client, line: 5, end_line: 7}
+      - {kind: variable, name: port_, parent: Client, line: 9}
+      - {kind: variable, name: host_, parent: Client, line: 10}
+    edges:
+      - {from: {kind: constructor, name: Client}, to: {name: default_port}}
+      - {from: {kind: constructor, name: Client}, to: {name: resolve_host}}
+  current:
+    components:
+      - {kind: constructor, name: Client, parent: Client, line: 5, end_line: 7}
+    no_edges:
+      - {from: {kind: constructor, name: Client}, to: {}}
+- id: cpp/calls/destructor-call
+  intent: A call inside a destructor is attributed to the destructor.
+  constructs: [destructor_name, function_definition, DIM-CALL-8]
+  status: pass
+  files:
+    io/file.cpp: |
+      void release_handle(int h) {}
+      class File {
+      public:
+          ~File() {
+              release_handle(fd);
+          }
+          int fd;
+      };
+  expect:
+    components:
+      - {name: "~File", parent: File, line: 4, end_line: 6}
+      - {kind: variable, name: fd, parent: File, line: 7}
+    edges:
+      - {from: {name: "~File"}, to: {name: release_handle}}
+- id: cpp/calls/new-expression
+  intent: A 'new Type(...)' expression links to the class (CodeKB's model for constructor calls), and its argument call reaches its function.
+  constructs: [new_expression, DIM-CALL-7]
+  status: pass
+  metamorphic_gaps:
+    MR-4: Adding copies of the files in another directory retargets or drops calls; resolution ignores scope and imports.
+  files:
+    app/factory.cpp: |
+      int next_id() { return 1; }
+      class Widget {
+      public:
+          Widget(int id) {}
+      };
+      Widget *make_widget() {
+          return new Widget(next_id());
+      }
+  expect:
+    components:
+      - {kind: constructor, name: Widget, parent: Widget, line: 4}
+      - {kind: function, name: make_widget, line: 6}
+    edges:
+      - {from: {name: make_widget}, to: {kind: class, name: Widget}}
+      - {from: {name: make_widget}, to: {name: next_id}}
+- id: cpp/calls/lambda-call-attribution
+  intent: A call inside a lambda passed to an algorithm is attributed to the enclosing method.
+  constructs: [lambda_expression, call_expression, DIM-CALL-9]
+  status: pass
+  files:
+    app/batch.cpp: |
+      #include <vector>
+      #include <algorithm>
+      bool is_valid(int v) { return v > 0; }
+      class Batch {
+      public:
+          long count_valid(const std::vector<int> &xs) {
+              return std::count_if(xs.begin(), xs.end(), [](int v) { return is_valid(v); });
+          }
+      };
+  expect:
+    components:
+      - {kind: function, name: is_valid, line: 3}
+      - {kind: method, name: count_valid, parent: Batch, line: 6}
+    edges:
+      - {from: {name: count_valid}, to: {name: is_valid}}
+    open_callers:
+      - {name: count_valid}
+- id: cpp/calls/operator-overload-call
+  intent: An operator overload is a method named after its operator, and a call inside it reaches its function.
+  constructs: [operator_name, function_definition, DIM-K-6]
+  status: pass
+  files:
+    math/vec.cpp: |
+      int add_raw(int a, int b) { return a + b; }
+      struct Vec {
+          int x;
+          Vec operator+(const Vec &o) const {
+              return Vec{add_raw(x, o.x)};
+          }
+          bool operator==(const Vec &o) const { return x == o.x; }
+      };
+  expect:
+    components:
+      - {kind: class, name: Vec, line: 2, end_line: 8}
+      - {kind: method, name: "operator+", parent: Vec, line: 4}
+      - {kind: method, name: "operator==", parent: Vec, line: 7}
+    edges:
+      - {from: {name: "operator+"}, to: {name: add_raw}}
+    open_callers:
+      - {name: "operator+"}
+- id: cpp/calls/template-function-call
+  intent: An explicit 'f<T>()' call reaches the template function.
+  constructs: [template_function, template_declaration, DIM-CALL-1]
+  status: pass
+  files:
+    core/convert.cpp: |
+      template <typename T>
+      T zero() { return T(); }
+      int start() {
+          return zero<int>();
+      }
+  expect:
+    components:
+      - {kind: function, name: zero, line: 2}
+      - {kind: function, name: start, line: 3}
+    edges:
+      - {from: {name: start}, to: {name: zero}}
+- id: cpp/calls/external-std-same-name
+  intent: A 'std::sort' call gives no edge to a repo function named sort.
+  constructs: [qualified_identifier, DIM-CALL-13]
+  status: pass
+  files:
+    algo/mysort.cpp: |
+      void sort(int *a, int n) {}
+    app/rank.cpp: |
+      #include <algorithm>
+      #include <vector>
+      void rank(std::vector<int> &v) {
+          std::sort(v.begin(), v.end());
+      }
+  expect:
+    components:
+      - {kind: function, name: sort, line: 1}
+      - {kind: function, name: rank, line: 3}
+    no_edges:
+      - {from: {name: rank}, to: {name: sort}}
+- id: cpp/calls/local-shadowing-lambda
+  intent: A call to a local lambda named like a free function gives no edge to the free function.
+  constructs: [lambda_expression, declaration, DIM-CALL-12]
+  status: known_gap
+  gap: A call to a local lambda is linked to the free function the lambda's variable shadows.
+  files:
+    app/notify.cpp: |
+      void notify(int code) {}
+      void process(int code) {
+          auto notify = [](int c) { return c; };
+          notify(code);
+      }
+  expect:
+    components:
+      - {kind: function, name: notify, line: 1}
+      - {kind: function, name: process, line: 2}
+    no_edges:
+      - {from: {name: process}, to: {name: notify}}
+  current:
+    edges:
+      - {from: {name: process}, to: {name: notify}}
+- id: cpp/calls/anonymous-namespace-two-files
+  intent: Each file's anonymous-namespace helper is file-local, so a call in each file reaches its own helper.
+  constructs: [namespace_definition, DIM-CALL-14, DIM-ID-2]
+  status: pass
+  files:
+    a/parser.cpp: |
+      namespace {
+      int scan(int v) { return v; }
+      }
+      int parse_a(int v) { return scan(v); }
+    b/lexer.cpp: |
+      namespace {
+      int scan(int v) { return -v; }
+      }
+      int parse_b(int v) { return scan(v); }
+  expect:
+    components:
+      - {kind: function, name: scan, file: a/parser.cpp, line: 2}
+      - {kind: function, name: scan, file: b/lexer.cpp, line: 2}
+    edges:
+      - {from: {name: parse_a}, to: {name: scan, file: a/parser.cpp}}
+      - {from: {name: parse_b}, to: {name: scan, file: b/lexer.cpp}}
+- id: cpp/calls/recursion
+  intent: A self-recursive method gets an edge to itself, and mutually recursive free functions get edges to each other.
+  constructs: [call_expression, DIM-CALL-15]
+  status: known_gap
+  gap: Self-calls are filtered out of the call graph, so direct recursion has no edge.
+  metamorphic_gaps:
+    MR-4: "depth's self-call, filtered out today, links to the shadow copy's Tree::depth instead of its own definition."
+  files:
+    math/rec.cpp: |
+      bool odd(int n);
+      bool even(int n) { return n == 0 ? true : odd(n - 1); }
+      bool odd(int n) { return n == 0 ? false : even(n - 1); }
+      struct Tree {
+          int depth(int n) { return n == 0 ? 0 : 1 + depth(n - 1); }
+      };
+  expect:
+    components:
+      - {kind: function, name: even, line: 2}
+      - {kind: function, name: odd, line: 3}
+      - {kind: method, name: depth, parent: Tree, line: 5}
+    edges:
+      - {from: {name: even}, to: {name: odd}}
+      - {from: {name: odd}, to: {name: even}}
+      - {from: {name: depth}, to: {name: depth}}
+  current:
+    edges:
+      - {from: {name: even}, to: {name: odd}}
+      - {from: {name: odd}, to: {name: even}}
+- id: cpp/calls/chained-builder-calls
+  intent: Chained calls on a returned object reach the methods of the returned class, and the factory call reaches its function.
+  constructs: [call_expression, field_expression, DIM-CALL-11]
+  status: known_gap
+  gap: Calls chained on a call result produce no edge to the returned class's methods.
+  metamorphic_gaps:
+    MR-4: Adding copies of the files in another directory retargets or drops calls; resolution ignores scope and imports.
+  files:
+    app/builder.cpp: |
+      class Request {
+      public:
+          Request &header(int k) { return *this; }
+          int send() { return 0; }
+      };
+      Request make_request() { return Request(); }
+      int fire() {
+          return make_request().header(1).send();
+      }
+  expect:
+    components:
+      - {kind: method, name: header, parent: Request, line: 3}
+      - {kind: method, name: send, parent: Request, line: 4}
+      - {kind: function, name: make_request, line: 6}
+      - {kind: function, name: fire, line: 7}
+    edges:
+      - {from: {name: fire}, to: {name: make_request}}
+      - {from: {name: fire}, to: {name: header}}
+      - {from: {name: fire}, to: {name: send}}
+    open_callers:
+      - {name: make_request}
+  current:
+    edges:
+      - {from: {name: fire}, to: {name: make_request}}
+    no_edges:
+      - {from: {name: fire}, to: {name: header}}
+      - {from: {name: fire}, to: {name: send}}
+    open_callers:
+      - {name: make_request}
+- id: cpp/calls/namespace-alias-call
+  intent: A call through a namespace alias reaches the function in the aliased namespace.
+  constructs: [namespace_alias_definition, qualified_identifier, DIM-CALL-5]
+  status: known_gap
+  gap: A call through a namespace alias produces no edge.
+  metamorphic_gaps:
+    MR-8c: Removing the copies in a refresh evicts components the remaining file still defines, because their IDs are not file-qualified.
+  files:
+    app/alias.cpp: |
+      namespace storage { namespace v2 {
+      int open_db() { return 1; }
+      } }
+      namespace db = storage::v2;
+      int boot_db() {
+          return db::open_db();
+      }
+  expect:
+    components:
+      - {kind: function, name: open_db, line: 2}
+      - {kind: function, name: boot_db, line: 5}
+    edges:
+      - {from: {name: boot_db}, to: {name: open_db}}
+  current:
+    no_edges:
+      - {from: {name: boot_db}, to: {name: open_db}}
+- id: cpp/calls/template-method-call
+  intent: An explicit 'r.get<int>()' call on a typed local reaches the member template.
+  constructs: [template_method, field_expression, DIM-CALL-6]
+  status: pass
+  files:
+    core/registry.cpp: |
+      class Registry {
+      public:
+          template <typename T>
+          T get() { return T(); }
+      };
+      int lookup() {
+          Registry r;
+          return r.get<int>();
+      }
+  expect:
+    components:
+      - {kind: method, name: get, parent: Registry, line: 4}
+      - {kind: function, name: lookup, line: 6}
+    edges:
+      - {from: {name: lookup}, to: {name: get}}

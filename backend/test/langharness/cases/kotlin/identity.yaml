@@ -1,0 +1,341 @@
+- id: kotlin/identity/same-stem-top-level-functions
+  intent: Top-level functions with the same name in same-stem files of different packages stay distinct, and each bare call stays in its own package.
+  constructs: [DIM-ID-1, DIM-ID-2, package_header, function_declaration]
+  status: pass
+  files:
+    src/main/kotlin/com/shop/orders/Format.kt: |
+      package com.shop.orders
+
+      fun label(id: Int): String = "order-$id"
+
+      fun describe(id: Int): String = label(id)
+    src/main/kotlin/com/shop/users/Format.kt: |
+      package com.shop.users
+
+      fun label(id: Int): String = "user-$id"
+
+      fun describe(id: Int): String = label(id)
+  expect:
+    components:
+      - {kind: function, name: label, parent: null, file: src/main/kotlin/com/shop/orders/Format.kt}
+      - {kind: function, name: label, parent: null, file: src/main/kotlin/com/shop/users/Format.kt}
+      - {kind: function, name: describe, parent: null, count: 2}
+    edges:
+      - {from: {name: describe, file: src/main/kotlin/com/shop/orders/Format.kt}, to: {name: label, file: src/main/kotlin/com/shop/orders/Format.kt}}
+      - {from: {name: describe, file: src/main/kotlin/com/shop/users/Format.kt}, to: {name: label, file: src/main/kotlin/com/shop/users/Format.kt}}
+
+- id: kotlin/identity/same-class-two-packages-import
+  intent: Two classes named Invoice in different packages stay distinct, and a caller that imports one reaches that one's method.
+  constructs: [DIM-ID-2, import, class_declaration]
+  status: known_gap
+  gap: The import is ignored; invoice.close() resolves to the same-package billing Invoice.close instead of the imported archive one.
+  files:
+    src/main/kotlin/com/shop/billing/Invoice.kt: |
+      package com.shop.billing
+
+      class Invoice {
+          fun close() {}
+      }
+    src/main/kotlin/com/shop/archive/Invoice.kt: |
+      package com.shop.archive
+
+      class Invoice {
+          fun close() {}
+      }
+    src/main/kotlin/com/shop/billing/Checkout.kt: |
+      package com.shop.billing
+
+      import com.shop.archive.Invoice
+
+      class Checkout {
+          fun finish(invoice: Invoice) {
+              invoice.close()
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: Invoice, count: 2}
+      - {kind: method, name: close, parent: Invoice, count: 2}
+    edges:
+      - {from: {name: finish}, to: {name: close, file: src/main/kotlin/com/shop/archive/Invoice.kt}}
+    no_edges:
+      - {from: {name: finish}, to: {name: close, file: src/main/kotlin/com/shop/billing/Invoice.kt}}
+  metamorphic_gaps:
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-8a: A refresh resolves the call to a different Invoice.close than a full index does.
+  current:
+    edges:
+      - {from: {name: finish}, to: {name: close, file: src/main/kotlin/com/shop/billing/Invoice.kt}}
+
+- id: kotlin/identity/same-method-two-classes-one-file
+  intent: Two classes in one file with a same-named method keep both methods, and each bare call stays in its own class.
+  constructs: [DIM-ID-3, class_declaration, function_declaration]
+  status: known_gap
+  gap: The bare reset() in ItemCounter resolves to OrderCounter.reset, the first same-named method in the file.
+  files:
+    src/main/kotlin/com/shop/Counters.kt: |
+      package com.shop
+
+      class OrderCounter {
+          fun reset() {}
+          fun rollover() { reset() }
+      }
+
+      class ItemCounter {
+          fun reset() {}
+          fun rollover() { reset() }
+      }
+  expect:
+    components:
+      - {kind: method, name: reset, parent: OrderCounter}
+      - {kind: method, name: reset, parent: ItemCounter}
+    edges:
+      - {from: {name: rollover, parent: OrderCounter}, to: {name: reset, parent: OrderCounter}}
+      - {from: {name: rollover, parent: ItemCounter}, to: {name: reset, parent: ItemCounter}}
+  metamorphic_gaps:
+    MR-4: Adding an unrelated copy of the file under another package changes where ItemCounter.rollover's reset() call resolves.
+  current:
+    edges:
+      - {from: {name: rollover, parent: OrderCounter}, to: {name: reset, parent: OrderCounter}}
+      - {from: {name: rollover, parent: ItemCounter}, to: {name: reset, parent: OrderCounter}}
+
+- id: kotlin/identity/overload-arity
+  intent: Overloads that differ by arity stay distinct, and each call reaches its own overload.
+  constructs: [DIM-ID-4, function_declaration]
+  status: known_gap
+  gap: Both overloads are kept, but both calls resolve to the first overload, so the two-argument call has no edge to its target.
+  files:
+    src/main/kotlin/com/shop/OrderService.kt: |
+      package com.shop
+
+      class OrderService {
+          fun save(id: Int) {}
+          fun save(id: Int, force: Boolean) {}
+          fun submit(id: Int) {
+              save(id)
+              save(id, true)
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: save, parent: OrderService, line: 4}
+      - {kind: method, name: save, parent: OrderService, line: 5}
+    edges:
+      - {from: {name: submit}, to: {name: save, line: 4}}
+      - {from: {name: submit}, to: {name: save, line: 5}}
+  current:
+    edges:
+      - {from: {name: submit}, to: {name: save, line: 4}}
+
+- id: kotlin/identity/overload-parameter-type
+  intent: Overloads that differ by parameter type stay distinct, and each call reaches the overload its argument type selects.
+  constructs: [DIM-ID-4, function_declaration]
+  status: known_gap
+  gap: Both overloads are kept, but the call with a string argument resolves to render(Int) instead of render(String).
+  files:
+    src/main/kotlin/com/shop/Formatter.kt: |
+      package com.shop
+
+      class Formatter {
+          fun render(amount: Int): String = "n"
+          fun render(text: String): String = "s"
+          fun print() {
+              render(42)
+              render("total")
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: render, parent: Formatter, line: 4}
+      - {kind: method, name: render, parent: Formatter, line: 5}
+    edges:
+      - {from: {name: print}, to: {name: render, line: 4}}
+      - {from: {name: print}, to: {name: render, line: 5}}
+  current:
+    edges:
+      - {from: {name: print}, to: {name: render, line: 4}}
+
+- id: kotlin/identity/overload-generic-parameter
+  intent: Top-level overloads that differ only by generic type argument stay distinct components.
+  constructs: [DIM-ID-4, type_parameters, function_declaration]
+  status: pass
+  files:
+    src/main/kotlin/com/shop/Loaders.kt: |
+      package com.shop
+
+      fun load(rows: List<String>) {}
+
+      fun load(rows: Map<String, Int>) {}
+
+      fun <T : Comparable<T>> load(rows: Array<T>) {}
+  expect:
+    components:
+      - {kind: function, name: load, parent: null, line: 3}
+      - {kind: function, name: load, parent: null, line: 5}
+      - {kind: function, name: load, parent: null, line: 7}
+
+- id: kotlin/identity/same-name-nested-depths
+  intent: A method named refresh in a class, a nested class and an inner class of that keeps three distinct components with the right parents.
+  constructs: [DIM-ID-5, class_declaration, class_body]
+  status: pass
+  files:
+    src/main/kotlin/com/shop/Catalog.kt: |
+      package com.shop
+
+      class Catalog {
+          fun refresh() {}
+
+          class Section {
+              fun refresh() {}
+
+              inner class Shelf {
+                  fun refresh() {}
+              }
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: Catalog, parent: null}
+      - {kind: class, name: Section, parent: Catalog}
+      - {kind: class, name: Shelf, parent: Section}
+      - {kind: method, name: refresh, parent: Catalog, line: 4}
+      - {kind: method, name: refresh, parent: Section, line: 7}
+      - {kind: method, name: refresh, parent: Shelf, line: 10}
+
+- id: kotlin/identity/several-lambdas-one-function
+  intent: Several lambdas in one function do not become components, and their calls are attributed to the enclosing function.
+  constructs: [DIM-ID-6, lambda_literal, call_expression]
+  status: pass
+  files:
+    src/main/kotlin/com/shop/Pipeline.kt: |
+      package com.shop
+
+      fun clean(s: String): String = s
+      fun keep(s: String): Boolean = true
+
+      fun process(rows: List<String>): List<String> {
+          val onEmpty = { clean("") }
+          return rows
+              .filter { keep(it) }
+              .map { row -> clean(row) }
+              .ifEmpty { listOf(onEmpty()) }
+      }
+  expect:
+    components:
+      - {kind: function, name: process, parent: null}
+    absent:
+      - {name: onEmpty}
+      - {name: row}
+    edges:
+      - {from: {name: process}, to: {name: keep}}
+      - {from: {name: process}, to: {name: clean}}
+
+- id: kotlin/identity/extension-functions-different-receivers
+  intent: Extension functions with the same name on String and Int stay distinct components and do not overwrite each other.
+  constructs: [DIM-ID-7, function_declaration, user_type]
+  status: known_gap
+  gap: Both extension functions are kept, but name.slug() on a String parameter produces no edge.
+  files:
+    src/main/kotlin/com/shop/Slugs.kt: |
+      package com.shop
+
+      fun String.slug(): String = lowercase()
+
+      fun Int.slug(): String = "n$this"
+
+      fun title(name: String): String = name.slug()
+  expect:
+    components:
+      - {kind: function, name: slug, parent: null, line: 3}
+      - {kind: function, name: slug, parent: null, line: 5}
+      - {kind: function, name: title, parent: null}
+    edges:
+      - {from: {name: title}, to: {name: slug, line: 3}}
+    no_edges:
+      - {from: {name: title}, to: {name: slug, line: 5}}
+  current:
+    edges: []
+
+- id: kotlin/identity/expect-actual-declarations
+  intent: A multiplatform expect declaration and its actual implementation in another source set stay two distinct components.
+  constructs: [DIM-ID-8, function_declaration, modifiers]
+  status: pass
+  files:
+    src/commonMain/kotlin/com/shop/Platform.kt: |
+      package com.shop
+
+      expect fun platformName(): String
+
+      fun banner(): String = "Running on " + platformName()
+    src/jvmMain/kotlin/com/shop/Platform.kt: |
+      package com.shop
+
+      actual fun platformName(): String = "JVM"
+  expect:
+    components:
+      - {kind: function, name: platformName, file: src/commonMain/kotlin/com/shop/Platform.kt}
+      - {kind: function, name: platformName, file: src/jvmMain/kotlin/com/shop/Platform.kt}
+      - {kind: function, name: banner}
+    edges:
+      - {from: {name: banner}, to: {name: platformName, file: src/commonMain/kotlin/com/shop/Platform.kt}}
+
+- id: kotlin/identity/same-local-function-two-functions
+  intent: The same local function name declared in two functions does not collide, and calls inside each are attributed to its enclosing function.
+  constructs: [DIM-ID-9, function_declaration, function_body]
+  status: known_gap
+  gap: Calls inside local functions are dropped, so neither approve nor reject has an edge to audit.
+  files:
+    src/main/kotlin/com/shop/Workflow.kt: |
+      package com.shop
+
+      fun audit(step: String) {}
+
+      fun approve() {
+          fun step() { audit("approve") }
+          step()
+      }
+
+      fun reject() {
+          fun step() { audit("reject") }
+          step()
+      }
+  expect:
+    components:
+      - {kind: function, name: approve, parent: null}
+      - {kind: function, name: reject, parent: null}
+    absent:
+      - {name: step, parent: null}
+    edges:
+      - {from: {name: approve}, to: {name: audit}}
+      - {from: {name: reject}, to: {name: audit}}
+  current:
+    components:
+      - {kind: function, name: approve, parent: null}
+      - {kind: function, name: reject, parent: null}
+    absent:
+      - {name: step}
+    edges: []
+
+- id: kotlin/identity/stable-ids-across-runs
+  intent: Analyzing the same small class twice yields identical IDs and edges.
+  constructs: [DIM-ID-10, class_declaration, call_expression]
+  status: pass
+  e2e: true
+  files:
+    src/main/kotlin/com/ktshop/KtLedger.kt: |
+      package com.ktshop
+
+      class KtLedger {
+          fun ktTotal(): Int = 42
+
+          fun ktSummary(): String {
+              return "total=" + ktTotal()
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: KtLedger, parent: null}
+      - {kind: method, name: ktTotal, parent: KtLedger}
+      - {kind: method, name: ktSummary, parent: KtLedger}
+    edges:
+      - {from: {name: ktSummary}, to: {name: ktTotal}}

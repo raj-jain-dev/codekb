@@ -1,0 +1,276 @@
+- id: java/kinds/top-level-forms
+  intent: Every top-level declaration form gets a component of the right kind.
+  constructs: [DIM-K-1, DIM-K-5, class_declaration, interface_declaration, enum_declaration, record_declaration, annotation_type_declaration]
+  status: pass
+  files:
+    src/main/java/com/shop/Forms.java: |
+      package com.shop;
+
+      class Basket {}
+
+      interface Priced {}
+
+      enum Currency { EUR, USD }
+
+      record Money(long cents, Currency currency) {}
+
+      @interface Audited {}
+  expect:
+    components:
+      - {kind: class, name: Basket, parent: null}
+      - {kind: interface, name: Priced, parent: null}
+      - {kind: enum, name: Currency, parent: null}
+      - {kind: class, name: Money, parent: null}
+      - {kind: interface, name: Audited, parent: null}
+    absent:
+      - {name: cents}
+      - {name: currency}
+
+- id: java/kinds/nested-member-forms
+  intent: Interfaces, enums, records and classes nested in a class are components whose parent is the enclosing class.
+  constructs: [DIM-K-2, class_body, interface_declaration, enum_declaration, record_declaration]
+  status: pass
+  files:
+    src/main/java/com/shop/Order.java: |
+      package com.shop;
+
+      class Order {
+          interface Listener { void changed(); }
+          enum State { OPEN, CLOSED }
+          record Line(String sku, int qty) {}
+          static class Builder { Order build() { return null; } }
+          class Audit { void log() {} }
+      }
+  expect:
+    components:
+      - {kind: interface, name: Listener, parent: Order}
+      - {kind: method, name: changed, parent: Listener}
+      - {kind: enum, name: State, parent: Order}
+      - {kind: class, name: Line, parent: Order}
+      - {kind: class, name: Builder, parent: Order}
+      - {kind: method, name: build, parent: Builder}
+      - {kind: class, name: Audit, parent: Order}
+      - {kind: method, name: log, parent: Audit}
+
+- id: java/kinds/local-class-in-method
+  intent: A class declared inside a method body is scoped to that method, not to the enclosing class.
+  constructs: [DIM-K-2, class_declaration, block]
+  status: known_gap
+  gap: The local class Row is recorded as a member of Exporter instead of being scoped to export().
+  files:
+    src/main/java/com/shop/Exporter.java: |
+      package com.shop;
+
+      class Exporter {
+          void export() {
+              class Row {
+                  String cell() { return ""; }
+              }
+              new Row().cell();
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: export, parent: Exporter}
+      - {kind: class, name: Row, parent: export}
+      - {kind: method, name: cell, parent: Row}
+  current:
+    components:
+      - {kind: class, name: Row, parent: Exporter}
+      - {kind: method, name: cell, parent: Row}
+
+- id: java/kinds/declarations-in-if-and-try
+  intent: Local classes declared inside an if block and a try block are found and scoped to the enclosing method.
+  constructs: [DIM-K-3, if_statement, try_statement, class_declaration]
+  status: known_gap
+  gap: Local classes inside if and try blocks are found but recorded as members of Loader instead of load().
+  files:
+    src/main/java/com/shop/Loader.java: |
+      package com.shop;
+
+      class Loader {
+          void load(boolean strict) {
+              if (strict) {
+                  class StrictCheck { void verify() {} }
+                  new StrictCheck().verify();
+              }
+              try {
+                  class Attempt { void once() {} }
+                  new Attempt().once();
+              } catch (RuntimeException e) {
+              }
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: StrictCheck, parent: load}
+      - {kind: class, name: Attempt, parent: load}
+      - {kind: method, name: verify, parent: StrictCheck}
+      - {kind: method, name: once, parent: Attempt}
+    absent:
+      - {name: e}
+  current:
+    components:
+      - {kind: class, name: StrictCheck, parent: Loader}
+      - {kind: class, name: Attempt, parent: Loader}
+      - {kind: method, name: verify, parent: StrictCheck}
+      - {kind: method, name: once, parent: Attempt}
+
+- id: java/kinds/locals-and-parameters-not-components
+  intent: Parameters, locals, loop variables, resources, catch parameters, lambda parameters and pattern bindings do not become components.
+  constructs: [DIM-K-4, local_variable_declaration, formal_parameter, enhanced_for_statement, try_with_resources_statement, catch_clause, instanceof_expression]
+  status: pass
+  files:
+    src/main/java/com/shop/Reader.java: |
+      package com.shop;
+
+      import java.io.StringReader;
+      import java.util.List;
+
+      class Reader {
+          private int lineCount;
+
+          int read(List<Object> items, String source) {
+              int total = 0;
+              for (Object item : items) {
+                  if (item instanceof String text) { total += text.length(); }
+              }
+              try (StringReader stream = new StringReader(source)) {
+                  items.forEach(each -> {});
+              } catch (Exception failure) {
+                  total = -1;
+              }
+              return total;
+          }
+      }
+  expect:
+    components:
+      - {kind: variable, name: lineCount, parent: Reader}
+      - {kind: method, name: read, parent: Reader, attrs: {parameters: [items, source]}}
+    absent:
+      - {name: items}
+      - {name: source}
+      - {name: total}
+      - {name: item}
+      - {name: text}
+      - {name: stream}
+      - {name: each}
+      - {name: failure}
+
+- id: java/kinds/kind-fidelity
+  intent: Constructors, constants, fields and interface methods get the kinds a Java reader expects.
+  constructs: [DIM-K-5, constructor_declaration, field_declaration, interface_declaration, method_declaration]
+  status: pass
+  files:
+    src/main/java/com/shop/Account.java: |
+      package com.shop;
+
+      interface Auditable {
+          String auditKey();
+      }
+
+      public class Account implements Auditable {
+          public static final int MAX_USERS = 10;
+          private String owner;
+
+          public Account(String owner) { this.owner = owner; }
+
+          public String auditKey() { return owner; }
+      }
+  expect:
+    components:
+      - {kind: interface, name: Auditable, parent: null}
+      - {kind: method, name: auditKey, parent: Auditable}
+      - {kind: class, name: Account, parent: null}
+      - {kind: constant, name: MAX_USERS, parent: Account, attrs: {is_static: true, is_final: true, visibility: public}}
+      - {kind: variable, name: owner, parent: Account, attrs: {visibility: private}}
+      - {kind: constructor, name: Account, parent: Account, attrs: {parameters: [owner]}}
+      - {kind: method, name: auditKey, parent: Account}
+
+- id: java/kinds/record-compact-constructor
+  intent: A record's compact constructor is a constructor component, and calls inside it produce edges.
+  constructs: [DIM-K-5, DIM-CALL-8, record_declaration, compact_constructor_declaration]
+  status: known_gap
+  gap: The compact constructor is not extracted, so it has no component and its call to check() has no edge.
+  files:
+    src/main/java/com/shop/Range.java: |
+      package com.shop;
+
+      record Range(int low, int high) {
+          Range {
+              check(low, high);
+          }
+
+          static void check(int a, int b) {}
+
+          int width() { return high - low; }
+      }
+  expect:
+    components:
+      - {kind: class, name: Range, parent: null}
+      - {kind: constructor, name: Range, parent: Range, line: 4}
+      - {kind: method, name: check, parent: Range}
+      - {kind: method, name: width, parent: Range}
+    edges:
+      - {from: {kind: constructor, name: Range}, to: {name: check}}
+  current:
+    components:
+      - {kind: class, name: Range, parent: null}
+      - {kind: method, name: check, parent: Range}
+    absent:
+      - {kind: constructor}
+
+- id: java/kinds/multiple-declarators-one-field
+  intent: A field declaration with two declarators yields one component per declared name.
+  constructs: [DIM-K-6, field_declaration, variable_declarator]
+  status: known_gap
+  gap: Only the first declarator of a multi-declarator field becomes a component; height and LABEL are lost.
+  files:
+    src/main/java/com/shop/Box.java: |
+      package com.shop;
+
+      class Box {
+          int width, height;
+          static final String UNIT = "cm", LABEL = "box";
+      }
+  expect:
+    components:
+      - {kind: variable, name: width, parent: Box}
+      - {kind: variable, name: height, parent: Box}
+      - {kind: constant, name: UNIT, parent: Box}
+      - {kind: constant, name: LABEL, parent: Box}
+  current:
+    components:
+      - {kind: variable, name: width, parent: Box}
+      - {kind: constant, name: UNIT, parent: Box}
+    absent:
+      - {name: height}
+      - {name: LABEL}
+
+- id: java/kinds/name-from-name-field
+  intent: Method and class names come from the name field, not from annotations, generic parameters or the return type.
+  constructs: [DIM-K-6, method_declaration, type_parameters, marker_annotation, annotation]
+  status: pass
+  files:
+    src/main/java/com/shop/Registry.java: |
+      package com.shop;
+
+      import java.util.List;
+
+      @Deprecated
+      class Registry<Entry> {
+          @SuppressWarnings("unchecked")
+          <Key extends Comparable<Key>> List<Entry> lookup(Key key) { return null; }
+
+          Registry<Entry>[] snapshots() { return null; }
+      }
+  expect:
+    components:
+      - {kind: class, name: Registry, parent: null}
+      - {kind: method, name: lookup, parent: Registry}
+      - {kind: method, name: snapshots, parent: Registry}
+    absent:
+      - {name: Entry}
+      - {name: Key}
+      - {name: SuppressWarnings}
+      - {name: Deprecated}

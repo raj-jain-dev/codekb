@@ -1,0 +1,163 @@
+- id: cpp/encoding/utf8-bom
+  intent: A UTF-8 file with a byte order mark yields the same components, lines and edges as without it.
+  constructs: [DIM-ENC-1, translation_unit]
+  status: pass
+  files:
+    text/greeter.cpp:
+      encoding: utf-8
+      bom: true
+      text: |
+        class Greeter {
+        public:
+            const char *name() { return "Zoë"; }
+            const char *greet() { return name(); }
+        };
+  expect:
+    components:
+      - {kind: class, name: Greeter, parent: null, line: 1, end_line: 5}
+      - {kind: method, name: name, parent: Greeter, line: 3}
+      - {kind: method, name: greet, parent: Greeter, line: 4}
+    edges:
+      - {from: {name: greet}, to: {name: name}}
+- id: cpp/encoding/latin1
+  intent: A Latin-1 file with non-ASCII bytes in comments and strings still yields its components and edges.
+  constructs: [DIM-ENC-1, comment, string_literal]
+  status: pass
+  files:
+    menu/menu.cpp:
+      encoding: latin-1
+      text: |
+        // Spécialités du café, prix en °C et ½ portions
+        const char *dish() { return "crème brûlée"; }
+        const char *print_menu() { return dish(); }
+  expect:
+    components:
+      - {kind: function, name: dish, line: 2}
+      - {kind: function, name: print_menu, line: 3}
+    edges:
+      - {from: {name: print_menu}, to: {name: dish}}
+- id: cpp/encoding/windows-1252
+  intent: A Windows-1252 file with smart quotes and a euro sign in comments still yields its components and edges.
+  constructs: [DIM-ENC-1, comment]
+  status: pass
+  files:
+    price/tariff.cpp:
+      encoding: cp1252
+      text: |
+        /* “Tariff” in € — see notes */
+        int base_rate(void) { return 7; }
+        int tariff(int n) {
+            return n * base_rate();
+        }
+  expect:
+    components:
+      - {kind: function, name: base_rate, line: 2}
+      - {kind: function, name: tariff, line: 3}
+    edges:
+      - {from: {name: tariff}, to: {name: base_rate}}
+- id: cpp/encoding/utf16-bom
+  intent: A UTF-16 file with a byte order mark yields its components and edges.
+  constructs: [DIM-ENC-1]
+  status: known_gap
+  gap: A UTF-16 LE file with a BOM is not decoded, so it yields no components.
+  files:
+    wide/unit.cpp:
+      encoding: utf-16-le
+      bom: true
+      text: |
+        int unit_size(void) { return 2; }
+        int unit_total(int n) {
+            return n * unit_size();
+        }
+  expect:
+    components:
+      - {kind: function, name: unit_size, line: 1}
+      - {kind: function, name: unit_total, line: 2}
+    edges:
+      - {from: {name: unit_total}, to: {name: unit_size}}
+  current:
+    absent:
+      - {}
+- id: cpp/encoding/crlf
+  intent: A CRLF file yields the same components, line ranges and edges as LF.
+  constructs: [DIM-ENC-2]
+  status: pass
+  files:
+    win/paths.cpp:
+      newline: crlf
+      text: |
+        int sep(void) { return '\\'; }
+        int join(int a) {
+            return a + sep();
+        }
+  expect:
+    components:
+      - {kind: function, name: sep, line: 1}
+      - {kind: function, name: join, line: 2, end_line: 4}
+    edges:
+      - {from: {name: join}, to: {name: sep}}
+- id: cpp/encoding/cr-only
+  intent: A file with classic Mac CR-only line endings yields its components on the right lines and its edges.
+  constructs: [DIM-ENC-2]
+  status: known_gap
+  gap: CR is not treated as a line break, so every component is placed on line 1.
+  metamorphic_gaps:
+    MR-1: "Every line is reported as 1, so prepending lines does not shift them."
+    MR-4: "With every function on line 1, the call legacy_id() is also attributed to legacy_id, which then links to the shadow copy."
+  files:
+    mac/legacy.cpp:
+      newline: cr
+      text: |
+        int legacy_id(void) { return 9; }
+        int legacy_next(void) {
+            return legacy_id() + 1;
+        }
+  expect:
+    components:
+      - {kind: function, name: legacy_id, line: 1}
+      - {kind: function, name: legacy_next, line: 2, end_line: 4}
+    edges:
+      - {from: {name: legacy_next}, to: {name: legacy_id}}
+  current:
+    components:
+      - {kind: function, name: legacy_id, line: 1, end_line: 1}
+      - {kind: function, name: legacy_next, line: 1, end_line: 1}
+    edges:
+      - {from: {name: legacy_next}, to: {name: legacy_id}}
+- id: cpp/encoding/non-ascii-identifier-and-filename
+  intent: A C99 identifier with a non-ASCII letter, in a file whose name is non-ASCII, is extracted with its exact name and its call edge.
+  constructs: [DIM-ENC-3, identifier]
+  status: pass
+  files:
+    calc/größe.cc: |
+      int größe(int n) { return n * 2; }
+      int doppel(int n) {
+          return größe(n);
+      }
+  expect:
+    components:
+      - {kind: function, name: größe, file: calc/größe.cc, line: 1}
+      - {kind: function, name: doppel, line: 2}
+    edges:
+      - {from: {name: doppel}, to: {name: größe}}
+- id: cpp/encoding/empty-comment-include-only
+  intent: An empty file, a comment-only file and an include-only file yield no components and raise nothing, and do not disturb a normal file.
+  constructs: [DIM-ENC-4, preproc_include, comment]
+  status: pass
+  files:
+    misc/empty.cpp: ""
+    misc/notes.cpp: |
+      /* Nothing here yet. */
+      // TODO: move helpers in.
+    misc/includes.cpp: |
+      #include <stdio.h>
+      #include "config.h"
+    misc/real.cpp: |
+      int real_value(void) { return 1; }
+  expect:
+    components:
+      - {kind: function, name: real_value, file: misc/real.cpp, line: 1}
+    absent:
+      - {file: misc/empty.cpp}
+      - {file: misc/notes.cpp}
+      - {file: misc/includes.cpp}

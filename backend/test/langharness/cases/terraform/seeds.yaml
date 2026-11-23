@@ -1,0 +1,168 @@
+- id: terraform/seeds/string-interpolation
+  intent: References inside a quoted template "${var.tf_prefix}-${local.tf_suffix}" produce edges.
+  constructs: [DIM-CALL-1, template_interpolation, quoted_template]
+  status: pass
+  e2e: true
+  files:
+    main.tf: |
+      variable "tf_prefix" {}
+
+      locals {
+        tf_suffix = "logs"
+      }
+
+      resource "aws_s3_bucket" "tf_interp_logs" {
+        bucket = "${var.tf_prefix}-${local.tf_suffix}"
+      }
+  expect:
+    components:
+      - {kind: variable, name: var.tf_prefix, line: 1}
+      - {kind: function, name: local.tf_suffix, line: 4}
+      - {kind: function, name: aws_s3_bucket.tf_interp_logs, line: 7, end_line: 9}
+    edges:
+      - {from: {name: aws_s3_bucket.tf_interp_logs}, to: {name: var.tf_prefix}}
+      - {from: {name: aws_s3_bucket.tf_interp_logs}, to: {name: local.tf_suffix}}
+
+- id: terraform/seeds/heredoc-interpolation
+  intent: A reference inside a heredoc template produces an edge.
+  constructs: [DIM-CALL-1, heredoc_template, template_interpolation]
+  status: pass
+  files:
+    main.tf: |
+      resource "aws_iam_role" "app" {
+        name = "app"
+      }
+
+      resource "aws_iam_policy" "app" {
+        description = <<-EOT
+          Policy for ${aws_iam_role.app.name}
+        EOT
+      }
+  expect:
+    edges:
+      - {from: {name: aws_iam_policy.app}, to: {name: aws_iam_role.app}}
+
+- id: terraform/seeds/locals-refer-to-locals
+  intent: Each locals entry is its own component, and an entry referring to another entry has an edge to it.
+  constructs: [DIM-CALL-1, attribute, body]
+  status: pass
+  files:
+    main.tf: |
+      variable "env" {}
+
+      locals {
+        prefix = "app-${var.env}"
+        bucket = "${local.prefix}-logs"
+      }
+
+      locals {
+        queue = "${local.prefix}-jobs"
+      }
+  expect:
+    components:
+      - {kind: function, name: local.prefix, line: 4}
+      - {kind: function, name: local.bucket, line: 5}
+      - {kind: function, name: local.queue, line: 9}
+    edges:
+      - {from: {name: local.prefix}, to: {name: var.env}}
+      - {from: {name: local.bucket}, to: {name: local.prefix}}
+      - {from: {name: local.queue}, to: {name: local.prefix}}
+
+- id: terraform/seeds/outputs
+  intent: Outputs are components named output.<name> whose value references produce edges.
+  constructs: [DIM-CALL-1, block]
+  status: pass
+  files:
+    main.tf: |
+      resource "aws_lb" "front" {
+        name = "front"
+      }
+
+      output "lb_dns" {
+        value = aws_lb.front.dns_name
+      }
+
+      output "lb_summary" {
+        value = "${aws_lb.front.name} at ${aws_lb.front.dns_name}"
+      }
+  expect:
+    components:
+      - {kind: function, name: output.lb_dns, line: 5, end_line: 7}
+      - {kind: function, name: output.lb_summary, line: 9, end_line: 11}
+    edges:
+      - {from: {name: output.lb_dns}, to: {name: aws_lb.front}}
+      - {from: {name: output.lb_summary}, to: {name: aws_lb.front}}
+
+- id: terraform/seeds/provider-references-variable
+  intent: A provider block is a component named provider.<name> whose references produce edges.
+  constructs: [DIM-CALL-1, block]
+  status: pass
+  files:
+    providers.tf: |
+      variable "region" {
+        default = "us-east-1"
+      }
+
+      provider "aws" {
+        region = var.region
+      }
+  expect:
+    components:
+      - {kind: function, name: provider.aws, line: 5, end_line: 7}
+    edges:
+      - {from: {name: provider.aws}, to: {name: var.region}}
+
+- id: terraform/seeds/nested-and-dynamic-blocks
+  intent: References inside nested and dynamic blocks are attributed to the enclosing resource; the dynamic block's iterator produces no edge.
+  constructs: [DIM-CALL-1, DIM-CALL-12, block, for_expr, for_tuple_expr, conditional]
+  status: pass
+  files:
+    main.tf: |
+      variable "rules" {}
+      variable "enabled" {}
+
+      locals {
+        cidrs = [for r in var.rules : r.cidr]
+      }
+
+      resource "aws_security_group" "web" {
+        count = var.enabled ? 1 : 0
+        ingress {
+          cidr_blocks = local.cidrs
+        }
+        dynamic "egress" {
+          for_each = var.rules
+          content {
+            from_port = egress.value.port
+          }
+        }
+      }
+  expect:
+    edges:
+      - {from: {name: local.cidrs}, to: {name: var.rules}}
+      - {from: {name: aws_security_group.web}, to: {name: var.enabled}}
+      - {from: {name: aws_security_group.web}, to: {name: local.cidrs}}
+      - {from: {name: aws_security_group.web}, to: {name: var.rules}}
+
+- id: terraform/seeds/depends-on-and-splat
+  intent: A bare address in depends_on and a splat reference both produce edges.
+  constructs: [DIM-CALL-1, tuple, splat, attr_splat, full_splat]
+  status: pass
+  files:
+    main.tf: |
+      resource "aws_iam_role" "app" {
+        name = "app"
+      }
+
+      resource "aws_instance" "web" {
+        count = 2
+      }
+
+      resource "aws_lb_target_group_attachment" "web" {
+        target_ids = aws_instance.web[*].id
+        depends_on = [aws_iam_role.app]
+      }
+  expect:
+    edges:
+      - {from: {name: aws_lb_target_group_attachment.web}, to: {name: aws_instance.web}}
+      - {from: {name: aws_lb_target_group_attachment.web}, to: {name: aws_iam_role.app}}

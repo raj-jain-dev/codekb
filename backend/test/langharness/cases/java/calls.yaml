@@ -1,0 +1,702 @@
+- id: java/calls/bare-call-same-class
+  intent: A bare call to a method of the same class produces an edge.
+  constructs: [DIM-CALL-1, method_invocation]
+  status: pass
+  e2e: true
+  files:
+    src/main/java/com/jvshop/JvCart.java: |
+      package com.jvshop;
+
+      public class JvCart {
+          int jvItemCount() { return 3; }
+
+          boolean jvIsEmpty() {
+              return jvItemCount() == 0;
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: JvCart, parent: null}
+      - {kind: method, name: jvItemCount, parent: JvCart}
+      - {kind: method, name: jvIsEmpty, parent: JvCart}
+    edges:
+      - {from: {name: jvIsEmpty}, to: {name: jvItemCount}}
+
+- id: java/calls/bare-call-inherited-from-other-file
+  intent: A bare call to a method inherited from a superclass in another file of the same package reaches the superclass method.
+  constructs: [DIM-CALL-1, superclass, method_invocation]
+  status: pass
+  files:
+    src/main/java/com/shop/jobs/BaseJob.java: |
+      package com.shop.jobs;
+
+      abstract class BaseJob {
+          void log(String message) {}
+      }
+    src/main/java/com/shop/jobs/ImportJob.java: |
+      package com.shop.jobs;
+
+      class ImportJob extends BaseJob {
+          void execute() {
+              log("start");
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: log, parent: BaseJob}
+      - {kind: method, name: execute, parent: ImportJob}
+    edges:
+      - {from: {name: execute}, to: {name: log}}
+  metamorphic_gaps:
+    MR-4: With a copy of BaseJob in another package, execute's log() call resolves to the copy instead of the superclass in its own package.
+
+- id: java/calls/unqualified-call-prefers-own-class
+  intent: An unqualified call reaches the method of the caller's own class when another class in another file has a same-named method.
+  constructs: [DIM-CALL-2, method_invocation]
+  status: pass
+  files:
+    src/main/java/com/shop/web/PageHelper.java: |
+      package com.shop.web;
+
+      class PageHelper {
+          void addPaginationModel() {}
+      }
+    src/main/java/com/shop/web/OwnerController.java: |
+      package com.shop.web;
+
+      class OwnerController {
+          private void addPaginationModel() {}
+
+          String list() {
+              addPaginationModel();
+              return "owners";
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: list}, to: {name: addPaginationModel, parent: OwnerController}}
+    no_edges:
+      - {from: {name: list}, to: {name: addPaginationModel, parent: PageHelper}}
+
+- id: java/calls/this-qualified-call
+  intent: this.save() reaches the method of the caller's own class, not a same-named method in another class.
+  constructs: [DIM-CALL-2, this, method_invocation]
+  status: known_gap
+  gap: this.save() produces no edge.
+  files:
+    src/main/java/com/shop/Drafts.java: |
+      package com.shop;
+
+      class Archive {
+          void save() {}
+      }
+
+      class Drafts {
+          void save() {}
+
+          void close() {
+              this.save();
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: close}, to: {name: save, parent: Drafts}}
+    no_edges:
+      - {from: {name: close}, to: {name: save, parent: Archive}}
+  current:
+    edges: []
+
+- id: java/calls/super-method-call
+  intent: super.process() reaches the superclass method, not the overriding method that makes the call.
+  constructs: [DIM-CALL-3, super, method_invocation]
+  status: known_gap
+  gap: super.process() produces no edge.
+  files:
+    src/main/java/com/shop/Handlers.java: |
+      package com.shop;
+
+      class BaseHandler {
+          void process() {}
+      }
+
+      class AuditHandler extends BaseHandler {
+          @Override
+          void process() {
+              super.process();
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: process, parent: BaseHandler}
+      - {kind: method, name: process, parent: AuditHandler}
+    edges:
+      - {from: {name: process, parent: AuditHandler}, to: {name: process, parent: BaseHandler}}
+  current:
+    edges: []
+
+- id: java/calls/this-and-super-constructor-delegation
+  intent: this(...) and super(...) in constructors produce edges to the delegated constructors.
+  constructs: [DIM-CALL-3, DIM-CALL-8, explicit_constructor_invocation, constructor_declaration]
+  status: known_gap
+  gap: Constructors are not scanned for calls, and this(...) and super(...) are not call sites, so neither delegation has an edge.
+  files:
+    src/main/java/com/shop/Shipments.java: |
+      package com.shop;
+
+      class Parcel {
+          Parcel(int weight) {}
+      }
+
+      class Envelope extends Parcel {
+          Envelope(int weight, String label) {
+              super(weight);
+          }
+
+          Envelope() {
+              this(1, "default");
+          }
+      }
+  expect:
+    components:
+      - {kind: constructor, name: Parcel, parent: Parcel}
+      - {kind: constructor, name: Envelope, parent: Envelope, line: 8}
+      - {kind: constructor, name: Envelope, parent: Envelope, line: 12}
+    edges:
+      - {from: {name: Envelope, line: 8}, to: {kind: constructor, name: Parcel}}
+      - {from: {name: Envelope, line: 12}, to: {name: Envelope, line: 8}}
+  current:
+    edges: []
+
+- id: java/calls/static-qualified-call
+  intent: A static call qualified by the class name reaches that class's method, even when another class has a same-named method.
+  constructs: [DIM-CALL-4, method_invocation]
+  status: pass
+  files:
+    src/main/java/com/shop/util/Prices.java: |
+      package com.shop.util;
+
+      public final class Prices {
+          public static long round(double value) { return Math.round(value); }
+      }
+    src/main/java/com/shop/util/Dates.java: |
+      package com.shop.util;
+
+      public final class Dates {
+          public static long round(long millis) { return millis; }
+      }
+    src/main/java/com/shop/Checkout.java: |
+      package com.shop;
+
+      import com.shop.util.Prices;
+
+      class Checkout {
+          long total(double amount) {
+              return Prices.round(amount);
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: total}, to: {name: round, parent: Prices}}
+    no_edges:
+      - {from: {name: total}, to: {name: round, parent: Dates}}
+
+- id: java/calls/fully-qualified-static-call
+  intent: A call through a fully qualified class name reaches that class's static method.
+  constructs: [DIM-CALL-4, field_access, method_invocation]
+  status: known_gap
+  gap: A call through a fully qualified class name (com.shop.util.Ids.next()) produces no edge.
+  files:
+    src/main/java/com/shop/util/Ids.java: |
+      package com.shop.util;
+
+      public final class Ids {
+          public static String next() { return "id"; }
+      }
+    src/main/java/com/shop/Orders.java: |
+      package com.shop;
+
+      class Orders {
+          String create() {
+              return com.shop.util.Ids.next();
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: create}, to: {name: next, parent: Ids}}
+  current:
+    edges: []
+
+- id: java/calls/static-import
+  intent: A bare call through a static import reaches the imported method, not a same-named method of another class.
+  constructs: [DIM-CALL-5, import_declaration]
+  status: known_gap
+  gap: The static import is ignored; slugify() resolves to the first same-named method, Paths.slugify.
+  files:
+    src/main/java/com/shop/util/Strings.java: |
+      package com.shop.util;
+
+      public final class Strings {
+          public static String slugify(String s) { return s; }
+      }
+    src/main/java/com/shop/util/Paths.java: |
+      package com.shop.util;
+
+      public final class Paths {
+          public static String slugify(String s) { return s; }
+      }
+    src/main/java/com/shop/Pages.java: |
+      package com.shop;
+
+      import static com.shop.util.Strings.slugify;
+
+      class Pages {
+          String url(String title) {
+              return slugify(title);
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: url}, to: {name: slugify, parent: Strings}}
+    no_edges:
+      - {from: {name: url}, to: {name: slugify, parent: Paths}}
+  metamorphic_gaps:
+    MR-8a: A refresh resolves calls differently from a full index of the same tree.
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-4: With a copy of Strings in another package, the statically imported slugify() resolves to the copy.
+  current:
+    edges:
+      - {from: {name: url}, to: {name: slugify, parent: Paths}}
+
+- id: java/calls/wildcard-import
+  intent: A call on a class brought in by a wildcard import reaches the class in the imported package, not a same-named class elsewhere.
+  constructs: [DIM-CALL-5, import_declaration, asterisk]
+  status: pass
+  files:
+    src/main/java/com/shop/mail/Mailer.java: |
+      package com.shop.mail;
+
+      public class Mailer {
+          public static void send(String to) {}
+      }
+    src/main/java/com/shop/legacy/Mailer.java: |
+      package com.shop.legacy;
+
+      public class Mailer {
+          public static void send(String to) {}
+      }
+    src/main/java/com/shop/Notify.java: |
+      package com.shop;
+
+      import com.shop.mail.*;
+
+      class Notify {
+          void welcome(String to) {
+              Mailer.send(to);
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: welcome}, to: {name: send, file: src/main/java/com/shop/mail/Mailer.java}}
+    no_edges:
+      - {from: {name: welcome}, to: {name: send, file: src/main/java/com/shop/legacy/Mailer.java}}
+  metamorphic_gaps:
+    MR-8a: A refresh resolves calls differently from a full index of the same tree.
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+
+- id: java/calls/typed-field-call
+  intent: owners.findAll() on a field typed OwnerRepository reaches OwnerRepository.findAll, not the field and not a same-named method elsewhere.
+  constructs: [DIM-CALL-6, field_declaration, method_invocation]
+  status: pass
+  files:
+    src/main/java/com/shop/owner/OwnerRepository.java: |
+      package com.shop.owner;
+
+      public interface OwnerRepository {
+          java.util.List<String> findAll();
+      }
+    src/main/java/com/shop/vet/VetRepository.java: |
+      package com.shop.vet;
+
+      public interface VetRepository {
+          java.util.List<String> findAll();
+      }
+    src/main/java/com/shop/owner/OwnerController.java: |
+      package com.shop.owner;
+
+      class OwnerController {
+          private final OwnerRepository owners;
+
+          OwnerController(OwnerRepository owners) { this.owners = owners; }
+
+          int count() {
+              return owners.findAll().size();
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: count}, to: {name: findAll, parent: OwnerRepository}}
+    no_edges:
+      - {from: {name: count}, to: {name: owners}}
+      - {from: {name: count}, to: {name: findAll, parent: VetRepository}}
+  metamorphic_gaps:
+    MR-4: With a copy of the files in another package, owners.findAll() loses its edge to OwnerRepository.findAll.
+
+- id: java/calls/typed-parameter-and-local-call
+  intent: Calls on a typed parameter and on a typed local reach the declared types' methods.
+  constructs: [DIM-CALL-6, formal_parameter, local_variable_declaration]
+  status: pass
+  files:
+    src/main/java/com/shop/Services.java: |
+      package com.shop;
+
+      class Mailer { void send() {} }
+      class Printer { void send() {} }
+      class Sms { void send() {} }
+
+      class Notifier {
+          void notify(Printer printer) {
+              printer.send();
+              Sms sms = new Sms();
+              sms.send();
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: notify}, to: {name: send, parent: Printer}}
+      - {from: {name: notify}, to: {name: send, parent: Sms}}
+    no_edges:
+      - {from: {name: notify}, to: {name: send, parent: Mailer}}
+
+- id: java/calls/autowired-field-call
+  intent: A call through an @Autowired field reaches the method of the field's declared type.
+  constructs: [DIM-CALL-6, marker_annotation, field_declaration]
+  status: pass
+  files:
+    src/main/java/com/shop/billing/BillingService.java: |
+      package com.shop.billing;
+
+      public class BillingService {
+          public void charge(long cents) {}
+      }
+    src/main/java/com/shop/refund/RefundService.java: |
+      package com.shop.refund;
+
+      public class RefundService {
+          public void charge(long cents) {}
+      }
+    src/main/java/com/shop/web/PaymentController.java: |
+      package com.shop.web;
+
+      import com.shop.billing.BillingService;
+      import org.springframework.beans.factory.annotation.Autowired;
+
+      public class PaymentController {
+          @Autowired
+          private BillingService billing;
+
+          public void pay(long cents) {
+              billing.charge(cents);
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: pay}, to: {name: charge, parent: BillingService}}
+    no_edges:
+      - {from: {name: pay}, to: {name: charge, parent: RefundService}}
+      - {from: {name: pay}, to: {name: billing}}
+  metamorphic_gaps:
+    MR-4: With a copy of the files in another package, billing.charge() loses its edge to BillingService.charge.
+
+- id: java/calls/constructor-injected-field
+  intent: A field assigned from a constructor parameter is typed by the field declaration, so calls through it reach the injected type.
+  constructs: [DIM-CALL-6, DIM-CALL-8, constructor_declaration, field_access]
+  status: pass
+  files:
+    src/main/java/com/shop/Orders.java: |
+      package com.shop;
+
+      class OrderRepository {
+          void store(String id) {}
+      }
+
+      class AuditLog {
+          void store(String id) {}
+      }
+
+      class OrderService {
+          private final OrderRepository repository;
+
+          OrderService(OrderRepository repository) {
+              this.repository = repository;
+          }
+
+          void place(String id) {
+              repository.store(id);
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: place}, to: {name: store, parent: OrderRepository}}
+    no_edges:
+      - {from: {name: place}, to: {name: store, parent: AuditLog}}
+
+- id: java/calls/constructor-call
+  intent: new Invoice(...) produces an edge to the Invoice constructor.
+  constructs: [DIM-CALL-7, object_creation_expression]
+  status: known_gap
+  gap: new Invoice(...) produces no edge to the Invoice constructor.
+  files:
+    src/main/java/com/shop/Billing.java: |
+      package com.shop;
+
+      class Invoice {
+          Invoice(String number) {}
+      }
+
+      class Billing {
+          Invoice issue() {
+              return new Invoice("A-1");
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: issue}, to: {kind: constructor, name: Invoice}}
+  current:
+    edges: []
+
+- id: java/calls/calls-from-constructor
+  intent: Calls made inside a constructor body produce edges from the constructor.
+  constructs: [DIM-CALL-8, constructor_declaration, constructor_body]
+  status: known_gap
+  gap: Constructors are not scanned for calls, so loadDefaults() called from the constructor has no edge.
+  files:
+    src/main/java/com/shop/Session.java: |
+      package com.shop;
+
+      class Session {
+          Session() {
+              loadDefaults();
+          }
+
+          void loadDefaults() {}
+      }
+  expect:
+    components:
+      - {kind: constructor, name: Session, parent: Session}
+    edges:
+      - {from: {kind: constructor, name: Session}, to: {name: loadDefaults}}
+  current:
+    edges: []
+
+- id: java/calls/lambda-calls-attributed-to-method
+  intent: A call inside a lambda passed to another method is attributed to the method that contains the lambda.
+  constructs: [DIM-CALL-9, lambda_expression]
+  status: pass
+  files:
+    src/main/java/com/shop/Retry.java: |
+      package com.shop;
+
+      class Retry {
+          void attempt(Runnable task) { task.run(); }
+          void ping() {}
+
+          void connect() {
+              attempt(() -> ping());
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: connect}, to: {name: attempt}}
+      - {from: {name: connect}, to: {name: ping}}
+
+- id: java/calls/method-reference
+  intent: A method reference Formatter::format used as an argument produces an edge from the enclosing method to the referenced method.
+  constructs: [DIM-CALL-9, method_reference]
+  status: known_gap
+  gap: A method reference Formatter::format produces no edge.
+  files:
+    src/main/java/com/shop/Labels.java: |
+      package com.shop;
+
+      import java.util.List;
+
+      class Formatter {
+          static String format(String s) { return s; }
+      }
+
+      class Labels {
+          List<String> render(List<String> raw) {
+              return raw.stream().map(Formatter::format).toList();
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: render}, to: {name: format, parent: Formatter}}
+  current:
+    edges: []
+
+- id: java/calls/chained-call-on-result
+  intent: In repo.find(id).archive(), find resolves on the typed field and archive resolves on find's return type.
+  constructs: [DIM-CALL-11, method_invocation]
+  status: known_gap
+  gap: find() resolves on the typed field, but archive() on its result has no edge; the return type of find is not used.
+  files:
+    src/main/java/com/shop/Archiver.java: |
+      package com.shop;
+
+      class Order {
+          void archive() {}
+      }
+
+      class Folder {
+          void archive() {}
+      }
+
+      class OrderStore {
+          Order find(String id) { return new Order(); }
+      }
+
+      class Archiver {
+          private OrderStore repo;
+
+          void run(String id) {
+              repo.find(id).archive();
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: run}, to: {name: find, parent: OrderStore}}
+      - {from: {name: run}, to: {name: archive, parent: Order}}
+    no_edges:
+      - {from: {name: run}, to: {name: archive, parent: Folder}}
+  current:
+    edges:
+      - {from: {name: run}, to: {name: find, parent: OrderStore}}
+
+- id: java/calls/local-shadows-field
+  intent: A local variable that shadows a field with a different type routes the call to the local's type.
+  constructs: [DIM-CALL-12, local_variable_declaration, field_declaration]
+  status: pass
+  files:
+    src/main/java/com/shop/Report.java: |
+      package com.shop;
+
+      class Printer { void write(String s) {} }
+      class AuditTrail { void write(String s) {} }
+
+      class Report {
+          private Printer out;
+
+          void publish() {
+              AuditTrail out = new AuditTrail();
+              out.write("done");
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: publish}, to: {name: write, parent: AuditTrail}}
+    no_edges:
+      - {from: {name: publish}, to: {name: write, parent: Printer}}
+      - {from: {name: publish}, to: {name: out}}
+
+- id: java/calls/external-calls-no-edge
+  intent: Calls to JDK methods that share a name with repo methods produce no edge to the repo methods.
+  constructs: [DIM-CALL-13, method_invocation]
+  status: pass
+  files:
+    src/main/java/com/shop/Basket.java: |
+      package com.shop;
+
+      import java.util.ArrayList;
+      import java.util.List;
+      import java.util.Objects;
+
+      class Basket {
+          private final List<String> items = new ArrayList<>();
+
+          void add(String sku) {}
+          void println(String line) {}
+          void requireNonNull(Object o) {}
+
+          void fill(String sku) {
+              items.add(Objects.requireNonNull(sku));
+              System.out.println(sku);
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: fill, parent: Basket}
+    no_edges:
+      - {from: {name: fill}, to: {name: add}}
+      - {from: {name: fill}, to: {name: println}}
+      - {from: {name: fill}, to: {name: requireNonNull}}
+
+- id: java/calls/private-method-stays-in-class
+  intent: A private helper is reached only from its own class; a same-named private helper in another file does not get the edge.
+  constructs: [DIM-CALL-14, modifiers, method_declaration]
+  status: pass
+  files:
+    src/main/java/com/shop/Pricing.java: |
+      package com.shop;
+
+      class Pricing {
+          private double normalize(double v) { return v; }
+          double total() { return normalize(1.0); }
+      }
+    src/main/java/com/shop/Titles.java: |
+      package com.shop;
+
+      class Titles {
+          private String normalize(String s) { return s; }
+          String heading() { return normalize("x"); }
+      }
+  expect:
+    edges:
+      - {from: {name: total}, to: {name: normalize, parent: Pricing}}
+      - {from: {name: heading}, to: {name: normalize, parent: Titles}}
+
+- id: java/calls/mutual-recursion
+  intent: Two mutually recursive methods have edges to each other.
+  constructs: [DIM-CALL-15, method_invocation]
+  status: pass
+  e2e: true
+  files:
+    src/main/java/com/jvshop/JvParity.java: |
+      package com.jvshop;
+
+      public class JvParity {
+          static boolean jvIsEven(int n) {
+              return n == 0 || jvIsOdd(n - 1);
+          }
+
+          static boolean jvIsOdd(int n) {
+              return n != 0 && jvIsEven(n - 1);
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: JvParity, parent: null}
+      - {kind: method, name: jvIsEven, parent: JvParity}
+      - {kind: method, name: jvIsOdd, parent: JvParity}
+    edges:
+      - {from: {name: jvIsEven}, to: {name: jvIsOdd}}
+      - {from: {name: jvIsOdd}, to: {name: jvIsEven}}
+
+- id: java/calls/self-recursion
+  intent: A self-recursive call produces no edge to any other component; CodeKB does not record self-calls as edges by design.
+  constructs: [DIM-CALL-15, method_invocation]
+  status: pass
+  files:
+    src/main/java/com/shop/Tree.java: |
+      package com.shop;
+
+      class Tree {
+          int depth(Tree node) {
+              return node == null ? 0 : 1 + depth(null);
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: depth, parent: Tree}
+  metamorphic_gaps:
+    MR-4: With a copy of Tree in another package, the recursive depth() call gets an edge to the copy's depth().

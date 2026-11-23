@@ -1,0 +1,265 @@
+- id: ruby/identity/same-stem-files
+  intent: Classes with the same name in same-stem files under different module namespaces stay distinct.
+  constructs: [class, module, DIM-ID-1]
+  status: pass
+  files:
+    lib/billing/formatter.rb: |
+      module Billing
+        class Formatter
+          def format(value)
+            value.to_s
+          end
+        end
+      end
+    lib/shipping/formatter.rb: |
+      module Shipping
+        class Formatter
+          def format(value)
+            value.to_s
+          end
+        end
+      end
+  expect:
+    components:
+      - {kind: module, name: Billing}
+      - {kind: module, name: Shipping}
+      - {kind: class, name: Formatter, parent: Billing}
+      - {kind: class, name: Formatter, parent: Shipping}
+      - {kind: method, name: format, file: lib/billing/formatter.rb}
+      - {kind: method, name: format, file: lib/shipping/formatter.rb}
+- id: ruby/identity/same-class-different-modules
+  intent: Two classes named User in different modules of one file stay distinct.
+  constructs: [class, module, DIM-ID-2]
+  status: pass
+  files:
+    lib/accounts.rb: |
+      module Admin
+        class User
+          def role
+            "admin"
+          end
+        end
+      end
+
+      module Api
+        class User
+          def role
+            "client"
+          end
+        end
+      end
+  expect:
+    components:
+      - {kind: class, name: User, parent: Admin}
+      - {kind: class, name: User, parent: Api}
+      - {kind: method, name: role, line: 3}
+      - {kind: method, name: role, line: 11}
+- id: ruby/identity/same-method-two-classes
+  intent: Two classes in one file with a same-named method keep both, and self and bare calls reach their own class.
+  constructs: [class, method, call, DIM-ID-3, DIM-CALL-2]
+  status: known_gap
+  gap: self.total resolves through one global self.<name> key (last wins) and bare total by first-wins simple name, so each class's call reaches the other class.
+  files:
+    lib/totals.rb: |
+      class Invoice
+        def total
+          1
+        end
+
+        def summary
+          self.total
+        end
+      end
+
+      class Order
+        def total
+          2
+        end
+
+        def summary
+          total
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: total, parent: Invoice}
+      - {kind: method, name: total, parent: Order}
+      - {kind: method, name: summary, parent: Invoice}
+      - {kind: method, name: summary, parent: Order}
+    edges:
+      - {from: {name: summary, parent: Invoice}, to: {name: total, parent: Invoice}}
+      - {from: {name: summary, parent: Order}, to: {name: total, parent: Order}}
+  current:
+    components:
+      - {kind: method, name: total, parent: Invoice}
+      - {kind: method, name: total, parent: Order}
+    edges:
+      - {from: {name: summary, parent: Invoice}, to: {name: total, parent: Order}}
+      - {from: {name: summary, parent: Order}, to: {name: total, parent: Invoice}}
+  metamorphic_gaps:
+    MR-4: The bare total call moves to the shadow copy's Invoice.total; bare calls resolve by global simple name, not by the enclosing class.
+- id: ruby/identity/nested-depths
+  intent: The same method name in a module, a class inside it and a class inside that stays three distinct components.
+  constructs: [module, class, method, singleton_method, DIM-ID-5]
+  status: pass
+  files:
+    lib/reports.rb: |
+      module Reports
+        def self.render
+          ""
+        end
+
+        class Pdf
+          def render
+            ""
+          end
+
+          class Page
+            def render
+              ""
+            end
+          end
+        end
+      end
+  expect:
+    components:
+      - {kind: module, name: Reports}
+      - {kind: class, name: Pdf, parent: Reports}
+      - {kind: class, name: Page, parent: Pdf}
+      - {name: render, parent: Reports}
+      - {kind: method, name: render, parent: Pdf}
+      - {kind: method, name: render, parent: Page}
+- id: ruby/identity/several-lambdas
+  intent: Lambdas in a constant and a local lambda add no components of their own.
+  constructs: [lambda, assignment, DIM-ID-6, DIM-K-4]
+  status: pass
+  files:
+    lib/validators.rb: |
+      class Validators
+        CHECKS = [->(x) { x }, lambda { |y| y }]
+
+        def run(value)
+          strip = ->(text) { text.strip }
+          strip.call(value)
+        end
+      end
+  expect:
+    components:
+      - {kind: class, name: Validators}
+      - {kind: constant, name: CHECKS, parent: Validators}
+      - {kind: method, name: run, parent: Validators}
+    absent:
+      - {name: strip}
+      - {name: x}
+      - {name: y}
+      - {name: text}
+- id: ruby/identity/singleton-and-instance-same-name
+  intent: A singleton method (def self.build) and an instance method named build on one class stay distinct.
+  constructs: [singleton_method, method, DIM-ID-7]
+  status: pass
+  files:
+    lib/widget.rb: |
+      class Widget
+        def self.build
+          new
+        end
+
+        def build
+          self
+        end
+      end
+  expect:
+    components:
+      - {kind: class, name: Widget}
+      - {kind: method, name: build, parent: Widget, line: 2, attrs: {is_static: true}}
+      - {kind: method, name: build, parent: Widget, line: 6, attrs: {is_static: false}}
+- id: ruby/identity/reopened-class
+  intent: A class reopened in a second file keeps the methods from both files, and a call from one file reaches the method in the other.
+  constructs: [class, method, call, DIM-ID-8, DIM-ID-10]
+  status: pass
+  files:
+    lib/invoice.rb: |
+      class Invoice
+        def subtotal
+          10
+        end
+      end
+    lib/invoice_tax.rb: |
+      class Invoice
+        def with_tax
+          self.subtotal * 2
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: subtotal, parent: Invoice}
+      - {kind: method, name: with_tax, parent: Invoice}
+    edges:
+      - {from: {name: with_tax}, to: {name: subtotal}}
+- id: ruby/identity/conditional-def
+  intent: A method defined in both branches of an if/else gives two distinct components.
+  constructs: [if, else, method, DIM-ID-9, DIM-K-3]
+  status: pass
+  files:
+    lib/paths.rb: |
+      class Paths
+        if RUBY_PLATFORM.include?("mingw")
+          def home
+            "C:/Users"
+          end
+        else
+          def home
+            "/home"
+          end
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: home, parent: Paths, line: 3}
+      - {kind: method, name: home, parent: Paths, line: 7}
+- id: ruby/identity/redefinition
+  intent: A method defined twice in one class keeps both definitions with distinct IDs.
+  constructs: [method, DIM-ID-9]
+  status: pass
+  files:
+    lib/loader.rb: |
+      class Loader
+        def load_config
+          {}
+        end
+
+        def load_config
+          { debug: true }
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: load_config, line: 2}
+      - {kind: method, name: load_config, line: 6}
+- id: ruby/identity/app-roots
+  intent: Two applications with their own Gemfile each define class User; both classes and their methods stay distinct.
+  constructs: [class, method, DIM-ID-1, DIM-ID-2]
+  status: pass
+  files:
+    apps/store/Gemfile: |
+      source "https://rubygems.org"
+    apps/store/app/models/user.rb: |
+      class User
+        def display_name
+          "customer"
+        end
+      end
+    apps/admin/Gemfile: |
+      source "https://rubygems.org"
+    apps/admin/app/models/user.rb: |
+      class User
+        def display_name
+          "staff"
+        end
+      end
+  expect:
+    components:
+      - {kind: class, name: User, file: apps/store/app/models/user.rb}
+      - {kind: class, name: User, file: apps/admin/app/models/user.rb}
+      - {kind: method, name: display_name, file: apps/store/app/models/user.rb}
+      - {kind: method, name: display_name, file: apps/admin/app/models/user.rb}

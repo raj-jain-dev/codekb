@@ -1,0 +1,204 @@
+- id: python/encoding/utf8-bom
+  intent: A UTF-8 file with a byte-order mark parses like one without it, with the same names and lines.
+  constructs: [function_definition, class_definition, DIM-ENC-1]
+  status: pass
+  metamorphic_gaps:
+    MR-4: Adding copies of the files in another directory retargets or drops calls; resolution ignores scope and imports.
+  files:
+    bom/ledger.py:
+      text: |
+        class Ledger:
+            def post(self, entry):
+                return entry
+
+
+        def open_ledger():
+            return Ledger()
+      bom: true
+  expect:
+    components:
+      - {kind: class, name: Ledger, line: 1}
+      - {kind: method, name: post, parent: Ledger, line: 2}
+      - {kind: function, name: open_ledger, line: 6}
+    edges:
+      - {from: {name: open_ledger}, to: {name: Ledger}}
+- id: python/encoding/latin-1-string
+  intent: A Latin-1 file with a non-ASCII string literal still yields its components.
+  constructs: [assignment, function_definition, DIM-ENC-1]
+  status: known_gap
+  gap: A Latin-1 file is decoded as strict UTF-8 and yields no components.
+  files:
+    i18n/greeting.py:
+      text: |
+        # -*- coding: latin-1 -*-
+        GREETING = "Grüße aus Köln"
+
+
+        def greet():
+            return GREETING
+      encoding: latin-1
+  expect:
+    components:
+      - {kind: constant, name: GREETING, line: 2}
+      - {kind: function, name: greet, line: 5}
+  current:
+    absent:
+      - {file: i18n/greeting.py}
+- id: python/encoding/cp1252-string
+  intent: A Windows-1252 file with a euro sign in a string literal still yields its components.
+  constructs: [assignment, function_definition, DIM-ENC-1]
+  status: known_gap
+  gap: A Windows-1252 file is decoded as strict UTF-8 and yields no components.
+  files:
+    i18n/prices.py:
+      text: |
+        # -*- coding: cp1252 -*-
+        CURRENCY_SYMBOL = "€"
+
+
+        def format_price(amount):
+            return f"{amount} {CURRENCY_SYMBOL}"
+      encoding: cp1252
+  expect:
+    components:
+      - {kind: constant, name: CURRENCY_SYMBOL, line: 2}
+      - {kind: function, name: format_price, line: 5}
+  current:
+    absent:
+      - {file: i18n/prices.py}
+- id: python/encoding/utf16-le-bom
+  intent: A UTF-16 little-endian file with a byte-order mark yields its components.
+  constructs: [function_definition, class_definition, DIM-ENC-1]
+  status: known_gap
+  gap: A UTF-16 file is decoded as strict UTF-8 and yields no components.
+  files:
+    wide/inventory.py:
+      text: |
+        class Inventory:
+            def count(self):
+                return 0
+
+
+        def stock_level():
+            return Inventory()
+      encoding: utf-16-le
+      bom: true
+  expect:
+    components:
+      - {kind: class, name: Inventory, line: 1}
+      - {kind: method, name: count, parent: Inventory, line: 2}
+      - {kind: function, name: stock_level, line: 6}
+    edges:
+      - {from: {name: stock_level}, to: {name: Inventory}}
+  current:
+    absent:
+      - {file: wide/inventory.py}
+- id: python/encoding/crlf
+  intent: CRLF line endings give the same components, lines and edges as LF.
+  constructs: [function_definition, DIM-ENC-2]
+  status: pass
+  files:
+    win/tasks.py:
+      text: |
+        def collect():
+            return []
+
+
+        def report():
+            return collect()
+      newline: crlf
+  expect:
+    components:
+      - {kind: function, name: collect, line: 1, end_line: 2}
+      - {kind: function, name: report, line: 5, end_line: 6}
+    edges:
+      - {from: {name: report}, to: {name: collect}}
+- id: python/encoding/cr-only
+  intent: CR-only line endings give the same components, lines and edges as LF.
+  constructs: [function_definition, DIM-ENC-2]
+  status: known_gap
+  gap: CR-only line breaks are not counted as lines, so every component is reported on line 1.
+  files:
+    classic/tasks.py:
+      text: |
+        def collect():
+            return []
+
+
+        def report():
+            return collect()
+      newline: cr
+  expect:
+    components:
+      - {kind: function, name: collect, line: 1, end_line: 2}
+      - {kind: function, name: report, line: 5, end_line: 6}
+    edges:
+      - {from: {name: report}, to: {name: collect}}
+  current:
+    components:
+      - {kind: function, name: collect, line: 1, end_line: 1}
+      - {kind: function, name: report, line: 1, end_line: 1}
+    edges:
+      - {from: {name: report}, to: {name: collect}}
+  metamorphic_gaps:
+    MR-1: The prepended comment lines are CR-only too, so lines do not shift by 3.
+    MR-4: With every component on line 1, collect's range covers report's call, which then resolves to the shadow copy's collect.
+- id: python/encoding/mixed-line-endings
+  intent: A file mixing LF and CRLF line endings keeps correct line numbers.
+  constructs: [function_definition, DIM-ENC-2]
+  status: pass
+  files:
+    mixed/tasks.py: "def collect():\r\n    return []\n\n\ndef report():\r\n    return collect()\n"
+  expect:
+    components:
+      - {kind: function, name: collect, line: 1, end_line: 2}
+      - {kind: function, name: report, line: 5, end_line: 6}
+    edges:
+      - {from: {name: report}, to: {name: collect}}
+- id: python/encoding/non-ascii-identifiers
+  intent: Non-ASCII identifiers and a non-ASCII file name keep their names, and calls between them resolve.
+  constructs: [function_definition, class_definition, DIM-ENC-3]
+  status: pass
+  files:
+    i18n/grüße.py: |
+      class Größe:
+          def maß(self):
+              return 1
+
+
+      def prüfen(wert):
+          return wert
+
+
+      def grüßen(wert):
+          return prüfen(wert)
+  expect:
+    components:
+      - {kind: class, name: Größe, file: i18n/grüße.py}
+      - {kind: method, name: maß, parent: Größe}
+      - {kind: function, name: prüfen}
+      - {kind: function, name: grüßen}
+    edges:
+      - {from: {name: grüßen}, to: {name: prüfen}}
+- id: python/encoding/empty-comment-and-import-files
+  intent: Empty, comment-only and imports-only files add no components and do not disturb a sibling module.
+  constructs: [module, comment, import_statement, import_from_statement, DIM-ENC-4]
+  status: pass
+  files:
+    pkg/__init__.py: ""
+    pkg/notes.py: |
+      # This module is intentionally left without code.
+      # It only holds notes.
+    pkg/reexports.py: |
+      import os
+      from collections import OrderedDict
+    pkg/core.py: |
+      def core_value():
+          return 1
+  expect:
+    components:
+      - {kind: function, name: core_value, file: pkg/core.py}
+    absent:
+      - {file: pkg/__init__.py}
+      - {file: pkg/notes.py}
+      - {file: pkg/reexports.py}

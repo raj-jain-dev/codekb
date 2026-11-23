@@ -1,0 +1,287 @@
+- id: ruby/calls/bare-call-same-class
+  intent: A paren-less bare call and a call with parentheses inside a class reach the class's own methods.
+  constructs: [call, identifier, DIM-CALL-1]
+  status: pass
+  e2e: true
+  files:
+    lib/rb_order.rb: |
+      class RbOrder
+        def rb_place
+          rb_validate
+          rb_reserve(1)
+        end
+
+        def rb_validate
+          true
+        end
+
+        def rb_reserve(quantity)
+          quantity
+        end
+      end
+  expect:
+    components:
+      - {kind: class, name: RbOrder}
+      - {kind: method, name: rb_place, parent: RbOrder}
+      - {kind: method, name: rb_validate, parent: RbOrder}
+      - {kind: method, name: rb_reserve, parent: RbOrder}
+    edges:
+      - {from: {name: rb_place}, to: {name: rb_validate}}
+      - {from: {name: rb_place}, to: {name: rb_reserve}}
+  metamorphic_gaps:
+    MR-4: Both calls move to the shadow copy's RbOrder methods; bare calls resolve by global simple name, not by the enclosing class.
+- id: ruby/calls/mixin-method-other-file
+  intent: A bare call to a method of an included module defined in another file reaches the module's method.
+  constructs: [call, module, DIM-CALL-1]
+  status: pass
+  files:
+    lib/auditable.rb: |
+      module Auditable
+        def audit(event)
+          event
+        end
+      end
+    lib/payment.rb: |
+      class Payment
+        include Auditable
+
+        def capture
+          audit(:captured)
+        end
+      end
+  expect:
+    components:
+      - {kind: module, name: Auditable}
+      - {kind: method, name: audit, parent: Auditable}
+      - {kind: class, name: Payment}
+      - {kind: method, name: capture, parent: Payment}
+    edges:
+      - {from: {name: capture}, to: {name: audit}}
+  metamorphic_gaps:
+    MR-4: The call moves to the shadow copy's Auditable.audit; bare calls resolve by global simple name, not by the enclosing class.
+- id: ruby/calls/self-call-other-class-same-name
+  intent: self.helper inside a class reaches its own helper, not a same-named method of a class in another file.
+  constructs: [call, self, DIM-CALL-2]
+  status: known_gap
+  gap: self.helper resolves by name across the repo and reaches Worker.helper in another file.
+  files:
+    lib/service.rb: |
+      class Service
+        def run
+          self.helper
+        end
+
+        def helper
+          1
+        end
+      end
+    lib/worker.rb: |
+      class Worker
+        def helper
+          2
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: helper, parent: Service}
+      - {kind: method, name: helper, parent: Worker}
+      - {kind: method, name: run, parent: Service}
+    edges:
+      - {from: {name: run}, to: {name: helper, parent: Service}}
+    no_edges:
+      - {from: {name: run}, to: {name: helper, parent: Worker}}
+  metamorphic_gaps:
+    MR-8b: A refresh resolves calls differently from a full index of the same tree.
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+  current:
+    edges:
+      - {from: {name: run}, to: {name: helper, parent: Worker}}
+- id: ruby/calls/bare-call-other-class-same-name
+  intent: A bare call inside a class reaches its own method, not a same-named method of a class in another file.
+  constructs: [call, identifier, DIM-CALL-2]
+  status: pass
+  files:
+    lib/service.rb: |
+      class Service
+        def run
+          helper
+        end
+
+        def helper
+          1
+        end
+      end
+    lib/worker.rb: |
+      class Worker
+        def helper
+          2
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: helper, parent: Service}
+      - {kind: method, name: helper, parent: Worker}
+      - {kind: method, name: run, parent: Service}
+    edges:
+      - {from: {name: run}, to: {name: helper, parent: Service}}
+    no_edges:
+      - {from: {name: run}, to: {name: helper, parent: Worker}}
+  metamorphic_gaps:
+    MR-8b: A refresh resolves calls differently from a full index of the same tree.
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-4: The wrong edge moves to the shadow copy's Worker.helper.
+- id: ruby/calls/bare-super
+  intent: A bare super inside an overriding method reaches the parent class's method.
+  constructs: [super, method, DIM-CALL-3]
+  status: known_gap
+  gap: A bare super produces no edge to the parent class's method.
+  files:
+    lib/records.rb: |
+      class BaseRecord
+        def save
+          true
+        end
+      end
+
+      class AuditedRecord < BaseRecord
+        def save
+          super
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: save, parent: BaseRecord}
+      - {kind: method, name: save, parent: AuditedRecord}
+    edges:
+      - {from: {name: save, parent: AuditedRecord}, to: {name: save, parent: BaseRecord}}
+  current:
+    components:
+      - {kind: method, name: save, parent: BaseRecord}
+      - {kind: method, name: save, parent: AuditedRecord}
+    edges: []
+- id: ruby/calls/super-with-arguments
+  intent: super(args) inside an overriding method reaches the parent class's method.
+  constructs: [super, call, DIM-CALL-3]
+  status: known_gap
+  gap: super(args) produces no edge to the parent class's method.
+  files:
+    lib/notifiers.rb: |
+      class Notifier
+        def deliver(message)
+          message
+        end
+      end
+
+      class SmsNotifier < Notifier
+        def deliver(message)
+          super(message.upcase)
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: deliver, parent: Notifier}
+      - {kind: method, name: deliver, parent: SmsNotifier}
+    edges:
+      - {from: {name: deliver, parent: SmsNotifier}, to: {name: deliver, parent: Notifier}}
+  current:
+    components:
+      - {kind: method, name: deliver, parent: Notifier}
+      - {kind: method, name: deliver, parent: SmsNotifier}
+    edges: []
+- id: ruby/calls/singleton-method-call
+  intent: Class.build reaches the class's def self.build, not a same-named singleton method of another class.
+  constructs: [call, singleton_method, DIM-CALL-4]
+  status: pass
+  e2e: true
+  files:
+    lib/rb_builders.rb: |
+      class RbWidget
+        def self.rb_build
+          1
+        end
+      end
+
+      class RbGadget
+        def self.rb_build
+          2
+        end
+      end
+
+      class RbFactory
+        def rb_make_widget
+          RbWidget.rb_build
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: rb_build, parent: RbWidget}
+      - {kind: method, name: rb_build, parent: RbGadget}
+      - {kind: method, name: rb_make_widget, parent: RbFactory}
+      - {kind: class, name: RbWidget}
+      - {kind: class, name: RbGadget}
+      - {kind: class, name: RbFactory}
+    edges:
+      - {from: {name: rb_make_widget}, to: {name: rb_build, parent: RbWidget}}
+- id: ruby/calls/scoped-constant-call
+  intent: Billing::Invoice.issue reaches the method of the class nested in Billing, not a top-level class of the same simple name.
+  constructs: [call, scope_resolution, DIM-CALL-4]
+  status: known_gap
+  gap: A call through a scope-resolution receiver (Billing::Invoice.issue) produces no edge.
+  files:
+    lib/billing/invoice.rb: |
+      module Billing
+        class Invoice
+          def self.issue
+            1
+          end
+        end
+      end
+    lib/invoice.rb: |
+      class Invoice
+        def self.issue
+          2
+        end
+      end
+    lib/checkout.rb: |
+      class Checkout
+        def finish
+          Billing::Invoice.issue
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: issue, file: lib/billing/invoice.rb}
+      - {kind: method, name: issue, file: lib/invoice.rb}
+      - {kind: method, name: finish, parent: Checkout}
+    edges:
+      - {from: {name: finish}, to: {name: issue, file: lib/billing/invoice.rb}}
+    no_edges:
+      - {from: {name: finish}, to: {name: issue, file: lib/invoice.rb}}
+  current:
+    components:
+      - {kind: method, name: finish, parent: Checkout}
+    edges: []
+- id: ruby/calls/module-method-call
+  intent: A call to a module method (def self.x on a module) reaches it.
+  constructs: [call, module, singleton_method, DIM-CALL-4]
+  status: pass
+  files:
+    lib/money.rb: |
+      module Money
+        def self.round(amount)
+          amount.round(2)
+        end
+      end
+    lib/cart.rb: |
+      class Cart
+        def total(amount)
+          Money.round(amount)
+        end
+      end
+  expect:
+    components:
+      - {kind: module, name: Money}
+      - {kind: method, name: round, parent: Money}
+      - {kind: method, name: total, parent: Cart}
+    edges:
+      - {from: {name: total}, to: {name: round}}

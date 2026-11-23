@@ -1,0 +1,92 @@
+- id: terraform/kinds/block-kinds
+  intent: Each addressable top-level block type becomes a component with CodeKB's Terraform kind (variable for inputs, function for blocks that can reference others); settings blocks do not.
+  constructs: [DIM-K-1, DIM-K-5, block, config_file]
+  status: pass
+  files:
+    main.tf: |
+      terraform {
+        required_version = ">= 1.5"
+      }
+      variable "env" {}
+      locals {
+        name = "app"
+      }
+      provider "aws" {}
+      data "aws_region" "current" {}
+      resource "aws_sqs_queue" "jobs" {}
+      module "network" {
+        source = "./network"
+      }
+      output "queue_url" {
+        value = "x"
+      }
+      moved {
+        from = aws_sqs_queue.old
+        to   = aws_sqs_queue.jobs
+      }
+  expect:
+    components:
+      - {kind: variable, name: var.env, line: 4}
+      - {kind: function, name: local.name, line: 6}
+      - {kind: function, name: provider.aws, line: 8}
+      - {kind: function, name: data.aws_region.current, line: 9}
+      - {kind: function, name: aws_sqs_queue.jobs, line: 10}
+      - {kind: function, name: module.network, line: 11, end_line: 13}
+      - {kind: function, name: output.queue_url, line: 14, end_line: 16}
+    absent:
+      - {line: 1}
+      - {line: 17}
+    open_callers:
+      - {name: aws_sqs_queue.jobs}
+
+- id: terraform/kinds/nested-blocks-not-components
+  intent: Nested blocks, block attributes and for-expression variables are not components; only the top-level resource is.
+  constructs: [DIM-K-2, DIM-K-4, block, attribute, for_intro]
+  status: pass
+  files:
+    main.tf: |
+      resource "aws_s3_bucket" "logs" {
+        bucket = "logs"
+        tags   = { for k, v in { a = 1 } : k => v }
+        lifecycle {
+          prevent_destroy = true
+        }
+        versioning {
+          enabled = true
+        }
+      }
+  expect:
+    components:
+      - {kind: function, name: aws_s3_bucket.logs, line: 1, end_line: 10}
+    absent:
+      - {name: bucket}
+      - {name: tags}
+      - {name: lifecycle}
+      - {name: versioning}
+      - {name: k}
+      - {name: v}
+      - {line: 4}
+
+- id: terraform/kinds/names-from-labels
+  intent: Component names come from the block's labels, including hyphenated labels, not from a neighboring name attribute.
+  constructs: [DIM-K-6, string_lit, block]
+  status: pass
+  files:
+    main.tf: |
+      resource "aws_s3_bucket" "access-logs" {
+        name   = "other_name"
+        bucket = "access-logs"
+      }
+
+      output "access-logs-arn" {
+        value = aws_s3_bucket.access-logs.arn
+      }
+  expect:
+    components:
+      - {kind: function, name: aws_s3_bucket.access-logs}
+      - {kind: function, name: output.access-logs-arn}
+    absent:
+      - {name: other_name}
+      - {name: aws_s3_bucket.other_name}
+    edges:
+      - {from: {name: output.access-logs-arn}, to: {name: aws_s3_bucket.access-logs}}

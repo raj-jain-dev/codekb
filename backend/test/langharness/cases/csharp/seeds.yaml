@@ -1,0 +1,127 @@
+- id: csharp/seeds/generic-arity-classes
+  intent: Box<T> and Box are different types and keep separate components and members.
+  constructs: [class_declaration, type_parameter_list, DIM-ID-4]
+  status: known_gap
+  gap: Box<T> and Box share the ID Box, so the generic class is overwritten and its Get is attached to the non-generic Box.
+  files:
+    src/Box.cs: |
+      namespace Acme.Core
+      {
+          public class Box<T>
+          {
+              public T Get() { return default; }
+          }
+          public class Box
+          {
+              public int Get() { return 0; }
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: Box, line: 3}
+      - {kind: class, name: Box, line: 7}
+      - {kind: method, name: Get, line: 5}
+      - {kind: method, name: Get, line: 9}
+  current:
+    components:
+      - {kind: class, name: Box, line: 7}
+      - {kind: method, name: Get, line: 5}
+      - {kind: method, name: Get, line: 9}
+    absent:
+      - {kind: class, name: Box, line: 3}
+    invariants_violated: [INV-1]
+
+- id: csharp/seeds/explicit-interface-implementations
+  intent: Two explicit interface implementations of Draw in one class stay distinct.
+  constructs: [explicit_interface_specifier, method_declaration, DIM-ID-3]
+  status: pass
+  files:
+    src/Shape.cs: |
+      namespace Acme.Shapes
+      {
+          public interface IShape { void Draw(); }
+          public interface IPrintable { void Draw(); }
+          public class Square : IShape, IPrintable
+          {
+              void IShape.Draw() {}
+              void IPrintable.Draw() {}
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: Draw, parent: IShape}
+      - {kind: method, name: Draw, parent: IPrintable}
+      - {kind: method, name: Draw, parent: Square, line: 7}
+      - {kind: method, name: Draw, parent: Square, line: 8}
+
+- id: csharp/seeds/delegate-declaration
+  intent: A delegate declaration is a named type and becomes a component.
+  constructs: [delegate_declaration, DIM-K-1]
+  status: known_gap
+  gap: Delegate declarations are not extracted.
+  files:
+    src/Handlers.cs: |
+      namespace Acme.Events
+      {
+          public delegate void Handler(int code);
+          public class Bus
+          {
+              public event Handler Raised;
+          }
+      }
+  expect:
+    components:
+      - {name: Handler, line: 3}
+      - {kind: variable, name: Raised, parent: Bus}
+  current:
+    components:
+      - {kind: variable, name: Raised, parent: Bus}
+    absent:
+      - {name: Handler}
+
+- id: csharp/seeds/event-accessor-calls
+  intent: Calls inside an event's add and remove accessors link from the event.
+  constructs: [event_declaration, accessor_declaration, DIM-CALL-8]
+  status: known_gap
+  gap: The event is named after its type (EventHandler) and its accessor bodies are not scanned for calls.
+  files:
+    src/Bus.cs: |
+      using System;
+      namespace Acme.Events
+      {
+          public class Bus
+          {
+              public void Log() {}
+              public event EventHandler Changed { add { Log(); } remove { Log(); } }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Changed}, to: {name: Log}}
+  current:
+    components:
+      - {kind: variable, name: EventHandler, parent: Bus}
+    edges: []
+
+- id: csharp/seeds/indexer-accessor-call
+  intent: A call inside an indexer's getter links from the indexer.
+  constructs: [indexer_declaration, accessor_declaration, DIM-CALL-8]
+  status: known_gap
+  gap: The indexer is a variable named this and its accessor body is not scanned for calls.
+  files:
+    src/Table.cs: |
+      namespace Acme.Data
+      {
+          public class Table
+          {
+              public int Lookup(int i) { return i; }
+              public int this[int i] { get { return Lookup(i); } }
+          }
+      }
+  expect:
+    edges:
+      - {from: {line: 6}, to: {name: Lookup}}
+  current:
+    components:
+      - {kind: variable, name: this, parent: Table, line: 6}
+    edges: []

@@ -1,0 +1,377 @@
+- id: javascript/seeds/anonymous-function-expressions
+  intent: Calls in anonymous function expressions and arrow handlers passed as arguments belong to the enclosing function.
+  constructs: [function_expression, arrow_function, DIM-ID-6, DIM-CALL-9]
+  status: known_gap
+  gap: Calls inside anonymous function expressions and arrow callbacks are dropped; no component gets the edges.
+  files:
+    src/events.js: |
+      function onOpen() {}
+      function onClose() {}
+      function bindEvents(socket) {
+        socket.on("open", function () { onOpen(); });
+        socket.on("close", () => onClose());
+      }
+      module.exports = { bindEvents };
+  expect:
+    components:
+      - {kind: function, name: bindEvents, parent: null, line: 3}
+    edges:
+      - {from: {name: bindEvents}, to: {name: onOpen}}
+      - {from: {name: bindEvents}, to: {name: onClose}}
+  current:
+    components:
+      - {kind: function, name: bindEvents, parent: null, line: 3}
+    edges: []
+
+- id: javascript/seeds/iife
+  intent: Function declarations inside a top-level IIFE are components, and calls between them resolve.
+  constructs: [call_expression, parenthesized_expression, function_expression, function_declaration, DIM-K-2]
+  status: known_gap
+  gap: Declarations inside a top-level IIFE are not extracted, so the file has no components.
+  files:
+    src/widget.js: |
+      (function () {
+        function renderWidget() {
+          return formatTitle("hi");
+        }
+        function formatTitle(text) {
+          return text.toUpperCase();
+        }
+        window.renderWidget = renderWidget;
+      })();
+  expect:
+    components:
+      - {kind: function, name: renderWidget, line: 2}
+      - {kind: function, name: formatTitle, line: 5}
+    edges:
+      - {from: {name: renderWidget}, to: {name: formatTitle}}
+  current:
+    absent:
+      - {name: renderWidget}
+      - {name: formatTitle}
+
+- id: javascript/seeds/amd-define
+  intent: Declarations inside an AMD define callback are components, and calls between them resolve.
+  constructs: [call_expression, function_expression, array, DIM-K-2]
+  status: known_gap
+  gap: Declarations inside a define(...) callback are not extracted, so the file has no components.
+  files:
+    src/amd/editor.js: |
+      define(["require", "exports"], function (require, exports) {
+        function createEditor(node) {
+          return attachKeys(node);
+        }
+        function attachKeys(node) {
+          return node;
+        }
+        exports.createEditor = createEditor;
+      });
+  expect:
+    components:
+      - {kind: function, name: createEditor, line: 2}
+      - {kind: function, name: attachKeys, line: 5}
+    absent:
+      - {name: require}
+      - {name: exports}
+    edges:
+      - {from: {name: createEditor}, to: {name: attachKeys}}
+  current:
+    absent:
+      - {name: createEditor}
+      - {name: attachKeys}
+
+- id: javascript/seeds/umd-bundle
+  intent: Declarations inside a UMD factory function are components, and calls between them resolve.
+  constructs: [call_expression, function_expression, if_statement, DIM-K-2]
+  status: known_gap
+  gap: Declarations inside a UMD factory are not extracted, so the file has no components.
+  files:
+    src/vendor/lib.js: |
+      (function (root, factory) {
+        if (typeof define === "function" && define.amd) define([], factory);
+        else root.Lib = factory();
+      })(this, function () {
+        function parseQuery(text) {
+          return splitPairs(text);
+        }
+        function splitPairs(text) {
+          return text.split("&");
+        }
+        return { parseQuery: parseQuery };
+      });
+  expect:
+    components:
+      - {kind: function, name: parseQuery, line: 5}
+      - {kind: function, name: splitPairs, line: 8}
+    absent:
+      - {name: root}
+      - {name: factory}
+    edges:
+      - {from: {name: parseQuery}, to: {name: splitPairs}}
+  current:
+    absent:
+      - {name: parseQuery}
+      - {name: splitPairs}
+
+- id: javascript/seeds/minified-one-line
+  intent: In a minified one-line file each function's calls are attributed to that function only, with no N x N cycle.
+  constructs: [function_declaration, DIM-CALL-1, DIM-CALL-9]
+  status: known_gap
+  gap: Calls are attributed by line, so every function on the line gets the calls of the others and a cycle appears.
+  files:
+    src/vendor/app.min.js: "function a(){return b()}function b(){return 1}function c(){return a()}function d(){return 2}\n"
+  expect:
+    components:
+      - {kind: function, name: a}
+      - {kind: function, name: b}
+      - {kind: function, name: c}
+      - {kind: function, name: d}
+    edges:
+      - {from: {name: a}, to: {name: b}}
+      - {from: {name: c}, to: {name: a}}
+  current:
+    edges:
+      - {from: {name: a}, to: {name: b}}
+      - {from: {name: b}, to: {name: a}}
+      - {from: {name: c}, to: {name: a}}
+      - {from: {name: c}, to: {name: b}}
+      - {from: {name: d}, to: {name: a}}
+      - {from: {name: d}, to: {name: b}}
+  metamorphic_gaps:
+    MR-4: With a copy of the file, the line-based attribution also links a and b to their copies, because a call that resolves to the function itself is redirected to the copy.
+
+- id: javascript/seeds/require-module-object
+  intent: const m = require('./m') then m.f() reaches f, and a call to a destructured require binding reaches the function.
+  constructs: [call_expression, member_expression, object_pattern, DIM-CALL-5]
+  status: known_gap
+  gap: The destructured require call resolves, but strings.trimAll() through the module object produces no edge.
+  files:
+    src/lib/strings.js: |
+      function trimAll(text) {
+        return text.trim();
+      }
+      function padLeft(text) {
+        return " " + text;
+      }
+      module.exports = { trimAll, padLeft };
+    src/format.js: |
+      const strings = require("./lib/strings");
+      const { padLeft } = require("./lib/strings");
+      function formatCell(text) {
+        return padLeft(strings.trimAll(text));
+      }
+      module.exports = { formatCell };
+  expect:
+    edges:
+      - {from: {name: formatCell}, to: {name: padLeft}}
+      - {from: {name: formatCell}, to: {name: trimAll}}
+  current:
+    edges:
+      - {from: {name: formatCell}, to: {name: padLeft}}
+  metamorphic_gaps:
+    MR-4: The require path is not used to resolve calls; with a copy of the tree in another directory padLeft resolves to the copy.
+
+- id: javascript/seeds/prototype-assignment
+  intent: Foo.prototype.bar = function () {} gives a method of Foo, and a this call between prototype methods resolves.
+  constructs: [assignment_expression, member_expression, function_expression, this, DIM-K-2, DIM-CALL-2]
+  status: known_gap
+  gap: Prototype methods are extracted under the constructor function, but this.notify() produces no edge.
+  files:
+    src/legacy/queue.js: |
+      function Queue() {
+        this.items = [];
+      }
+      Queue.prototype.push = function (item) {
+        this.items.push(item);
+        this.notify();
+      };
+      Queue.prototype.notify = function () {};
+  expect:
+    components:
+      - {kind: class, name: Queue, parent: null, line: 1}
+      - {kind: method, name: push, parent: Queue, line: 4}
+      - {kind: method, name: notify, parent: Queue, line: 8}
+    edges:
+      - {from: {name: push}, to: {name: notify}}
+  current:
+    components:
+      - {kind: class, name: Queue, parent: null, line: 1}
+      - {kind: method, name: push, parent: Queue, line: 4}
+      - {kind: method, name: notify, parent: Queue, line: 8}
+    edges: []
+
+- id: javascript/seeds/object-literal-methods
+  intent: Methods of an object literal are members of the object, and a call between them through the object name resolves.
+  constructs: [object, pair, method_definition, function_expression, DIM-K-2]
+  status: pass
+  files:
+    src/api.js: |
+      const api = {
+        baseUrl() {
+          return "/v1";
+        },
+        ordersUrl: function () {
+          return api.baseUrl() + "/orders";
+        },
+      };
+      module.exports = api;
+  expect:
+    components:
+      - {kind: constant, name: api, parent: null, line: 1}
+      - {kind: method, name: baseUrl, parent: api, line: 2}
+      - {kind: method, name: ordersUrl, parent: api, line: 5}
+    edges:
+      - {from: {name: ordersUrl}, to: {name: baseUrl}}
+
+- id: javascript/seeds/export-default-anonymous
+  intent: An anonymous default-exported function gives one function component with a legal name, and its calls are attributed to it.
+  constructs: [export_statement, function_expression, DIM-K-1, DIM-K-6]
+  status: known_gap
+  gap: The anonymous default export is named after the keyword default.
+  files:
+    src/handler.mjs: |
+      function respond(body) {
+        return body;
+      }
+      export default function () {
+        return respond("ok");
+      }
+  expect:
+    components:
+      - {kind: function, line: 4}
+    absent:
+      - {name: default}
+    edges:
+      - {from: {kind: function, line: 4}, to: {name: respond}}
+  current:
+    components:
+      - {kind: function, name: default, line: 4}
+    edges:
+      - {from: {kind: function, line: 4}, to: {name: respond}}
+    invariants_violated: [INV-5]
+
+- id: javascript/seeds/private-methods
+  intent: Class private methods (#m) are named after the method, and a this.#m() call resolves.
+  constructs: [private_property_identifier, method_definition, this, DIM-K-6, DIM-CALL-14]
+  status: known_gap
+  gap: Private methods are named correctly, but this.#seal() produces no edge.
+  files:
+    src/vault.js: |
+      class Vault {
+        #seal() {}
+        #audit() {}
+        lock() {
+          this.#seal();
+        }
+      }
+      module.exports = Vault;
+  expect:
+    components:
+      - {kind: method, name: "#seal", parent: Vault, line: 2}
+      - {kind: method, name: "#audit", parent: Vault, line: 3}
+      - {kind: method, name: lock, parent: Vault, line: 4}
+    edges:
+      - {from: {name: lock}, to: {name: "#seal"}}
+  current:
+    components:
+      - {kind: method, name: "#seal", parent: Vault, line: 2}
+      - {kind: method, name: "#audit", parent: Vault, line: 3}
+    edges: []
+
+- id: javascript/seeds/module-exports-object
+  intent: module.exports = { f } exports existing functions without duplicating them, and a call through a destructured require reaches them.
+  constructs: [assignment_expression, object, shorthand_property_identifier, DIM-K-1, DIM-CALL-5]
+  status: pass
+  files:
+    src/units.cjs: |
+      function toMeters(feet) {
+        return feet * 0.3048;
+      }
+      function toFeet(meters) {
+        return meters / 0.3048;
+      }
+      module.exports = { toMeters, toFeet };
+    src/convert.cjs: |
+      const { toMeters } = require("./units.cjs");
+      function convertHeight(feet) {
+        return toMeters(feet);
+      }
+      module.exports = { convertHeight };
+  expect:
+    components:
+      - {kind: function, name: toMeters, file: src/units.cjs, line: 1}
+      - {kind: function, name: toFeet, file: src/units.cjs, line: 4}
+      - {kind: function, name: convertHeight, file: src/convert.cjs}
+    edges:
+      - {from: {name: convertHeight}, to: {name: toMeters}}
+  metamorphic_gaps:
+    MR-4: The require path is not used to resolve calls; with a copy of the tree in another directory toMeters resolves to the copy.
+
+- id: javascript/seeds/computed-method-name
+  intent: A computed method name like [Symbol.iterator]() gives a method of the class with a legal name.
+  constructs: [computed_property_name, method_definition, DIM-K-6]
+  status: known_gap
+  gap: The computed method is named "iterator]", a fragment of the computed key.
+  files:
+    src/range.js: |
+      class Range {
+        constructor(end) {
+          this.end = end;
+        }
+        *[Symbol.iterator]() {
+          for (let i = 0; i < this.end; i++) yield i;
+        }
+      }
+      module.exports = Range;
+  expect:
+    components:
+      - {kind: constructor, parent: Range, line: 2}
+      - {kind: method, parent: Range, line: 5}
+    absent:
+      - {name: "iterator]"}
+      - {name: i}
+  current:
+    components:
+      - {kind: method, name: "iterator]", parent: Range, line: 5}
+    invariants_violated: [INV-5]
+
+- id: javascript/seeds/new-expression
+  intent: new Foo() links the caller to the constructed class.
+  constructs: [new_expression, DIM-CALL-7]
+  status: pass
+  files:
+    src/books.js: |
+      class Ledger {
+        constructor(name) {
+          this.name = name;
+        }
+      }
+      function openBook() {
+        return new Ledger("main");
+      }
+      module.exports = { openBook };
+  expect:
+    edges:
+      - {from: {name: openBook}, to: {kind: class, name: Ledger}}
+  metamorphic_gaps:
+    MR-4: With a copy of the file in another directory, new Ledger() links to the copy's class instead of the class in its own file.
+
+- id: javascript/seeds/jsx-handler
+  intent: In a .jsx file, a call in an inline JSX handler is attributed to the enclosing component.
+  constructs: [jsx_expression, jsx_attribute, jsx_element, arrow_function, DIM-CALL-9]
+  status: known_gap
+  gap: The call inside the onClick arrow in JSX produces no edge.
+  files:
+    src/components/SaveButton.jsx: |
+      export function saveDraft() {}
+      export function SaveButton() {
+        return <button onClick={() => saveDraft()}>Save</button>;
+      }
+  expect:
+    edges:
+      - {from: {name: SaveButton}, to: {name: saveDraft}}
+  current:
+    components:
+      - {kind: function, name: saveDraft}
+      - {kind: function, name: SaveButton}
+    edges: []

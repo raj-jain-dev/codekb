@@ -1,0 +1,207 @@
+- id: java/seeds/enum-with-body
+  intent: An enum with a constructor, a field and a method keeps them as members of the enum, and the method's call resolves inside the enum.
+  constructs: [DIM-K-2, DIM-K-5, enum_declaration, enum_body, enum_constant, constructor_declaration]
+  status: pass
+  files:
+    src/main/java/com/shop/Size.java: |
+      package com.shop;
+
+      enum Size {
+          SMALL(1), LARGE(3);
+
+          private final int factor;
+
+          Size(int factor) { this.factor = factor; }
+
+          int scale(int base) { return multiply(base); }
+
+          private int multiply(int base) { return base * factor; }
+      }
+  expect:
+    components:
+      - {kind: enum, name: Size, parent: null}
+      - {kind: variable, name: factor, parent: Size}
+      - {kind: constructor, name: Size, parent: Size}
+      - {kind: method, name: scale, parent: Size}
+      - {kind: method, name: multiply, parent: Size}
+    edges:
+      - {from: {name: scale}, to: {name: multiply}}
+
+- id: java/seeds/enum-constant-specific-methods
+  intent: Constant-specific bodies that override an abstract enum method do not collide with it, and do not register as extra members of the enum.
+  constructs: [DIM-ID-5, enum_constant, class_body, method_declaration]
+  status: known_gap
+  gap: Methods in enum constant bodies are recorded as three apply() members of Operation, as if they were overloads.
+  files:
+    src/main/java/com/shop/Operation.java: |
+      package com.shop;
+
+      enum Operation {
+          ADD {
+              int apply(int a, int b) { return a + b; }
+          },
+          SUBTRACT {
+              int apply(int a, int b) { return a - b; }
+          };
+
+          abstract int apply(int a, int b);
+      }
+  expect:
+    components:
+      - {kind: enum, name: Operation, parent: null}
+      - {kind: method, name: apply, parent: Operation, line: 11}
+    absent:
+      - {name: apply, parent: Operation, line: 5}
+      - {name: apply, parent: Operation, line: 8}
+  current:
+    components:
+      - {kind: method, name: apply, parent: Operation, count: 3}
+
+- id: java/seeds/interface-default-and-static-methods
+  intent: Default and static interface methods are methods of the interface, and a default method's calls reach the abstract and static members.
+  constructs: [DIM-K-5, DIM-CALL-1, interface_declaration, interface_body, method_declaration]
+  status: pass
+  files:
+    src/main/java/com/shop/Named.java: |
+      package com.shop;
+
+      interface Named {
+          String name();
+
+          default String display() {
+              return normalize(name());
+          }
+
+          static String normalize(String raw) { return raw.trim(); }
+      }
+  expect:
+    components:
+      - {kind: interface, name: Named, parent: null}
+      - {kind: method, name: name, parent: Named}
+      - {kind: method, name: display, parent: Named}
+      - {kind: method, name: normalize, parent: Named, attrs: {is_static: true}}
+    edges:
+      - {from: {name: display}, to: {name: name}}
+      - {from: {name: display}, to: {name: normalize}}
+
+- id: java/seeds/varargs
+  intent: A varargs method keeps its parameter, and calls with zero or several arguments reach it.
+  constructs: [DIM-ID-4, spread_parameter, method_declaration]
+  status: pass
+  files:
+    src/main/java/com/shop/Tags.java: |
+      package com.shop;
+
+      class Tags {
+          String join(String... parts) { return String.join(",", parts); }
+
+          String header() {
+              return join() + join("a", "b", "c");
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: join, parent: Tags, attrs: {parameters: [parts]}}
+    edges:
+      - {from: {name: header}, to: {name: join}}
+
+- id: java/seeds/generic-method
+  intent: A generic method with explicit and inferred type arguments is called and linked.
+  constructs: [DIM-K-6, type_parameters, type_arguments, method_invocation]
+  status: pass
+  files:
+    src/main/java/com/shop/Pairs.java: |
+      package com.shop;
+
+      import java.util.List;
+
+      class Pairs {
+          static <T> T first(List<T> items) { return items.get(0); }
+
+          String pick(List<String> names) {
+              String a = first(names);
+              String b = Pairs.<String>first(names);
+              return a + b;
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: first, parent: Pairs, attrs: {is_static: true}}
+    edges:
+      - {from: {name: pick}, to: {name: first}}
+
+- id: java/seeds/annotation-type-elements
+  intent: An annotation type is an interface-kind component, and its elements do not become stray top-level components.
+  constructs: [DIM-K-5, annotation_type_declaration, annotation_type_element_declaration]
+  status: pass
+  files:
+    src/main/java/com/shop/Cached.java: |
+      package com.shop;
+
+      import java.lang.annotation.Retention;
+      import java.lang.annotation.RetentionPolicy;
+
+      @Retention(RetentionPolicy.RUNTIME)
+      public @interface Cached {
+          int seconds() default 60;
+          String region();
+      }
+  expect:
+    components:
+      - {kind: interface, name: Cached, parent: null}
+    absent:
+      - {name: seconds, parent: null}
+      - {name: region, parent: null}
+      - {name: Retention}
+
+- id: java/seeds/inner-class-calls-outer-method
+  intent: An inner class method that calls an outer class method (bare and through Outer.this) reaches the outer method.
+  constructs: [DIM-CALL-2, DIM-K-2, class_declaration, this]
+  status: known_gap
+  gap: Wallet.this.debit() produces no edge; the bare debit() call does.
+  files:
+    src/main/java/com/shop/Wallet.java: |
+      package com.shop;
+
+      class Wallet {
+          void debit() {}
+
+          class Card {
+              void swipe() { debit(); }
+              void tap() { Wallet.this.debit(); }
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: Card, parent: Wallet}
+    edges:
+      - {from: {name: swipe}, to: {name: debit}}
+      - {from: {name: tap}, to: {name: debit}}
+  metamorphic_gaps:
+    MR-4: With a copy of Wallet in another package, the inner class's bare debit() call resolves to the copy's debit().
+  current:
+    edges:
+      - {from: {name: swipe}, to: {name: debit}}
+
+- id: java/seeds/module-declaration
+  intent: A module-info.java file parses without error and yields no class or method components.
+  constructs: [DIM-K-1, module_declaration, module_body, requires_module_directive]
+  status: pass
+  files:
+    src/main/java/module-info.java: |
+      module com.shop {
+          requires java.sql;
+          exports com.shop;
+      }
+    src/main/java/com/shop/Store.java: |
+      package com.shop;
+
+      public class Store {
+          public void open() {}
+      }
+  expect:
+    components:
+      - {kind: class, name: Store, parent: null}
+      - {kind: method, name: open, parent: Store}
+    absent:
+      - {file: src/main/java/module-info.java}

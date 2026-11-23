@@ -1,0 +1,202 @@
+- id: php/identity/same-stem-namespaces
+  intent: Two Invoice.php files in different directories and namespaces keep distinct classes and methods.
+  constructs: [namespace_definition, class_declaration, method_declaration, DIM-ID-1, DIM-ID-2]
+  status: pass
+  files:
+    src/Billing/PhpInvoice.php: |
+      <?php
+      namespace PhpApp\Billing;
+      class PhpInvoice
+      {
+          public function phpInvoiceTotal() { return 1; }
+      }
+    src/Shipping/PhpInvoice.php: |
+      <?php
+      namespace PhpApp\Shipping;
+      class PhpInvoice
+      {
+          public function phpInvoiceTotal() { return 2; }
+      }
+  expect:
+    components:
+      - {kind: class, name: PhpInvoice, parent: Billing, file: src/Billing/PhpInvoice.php, line: 3}
+      - {kind: class, name: PhpInvoice, parent: Shipping, file: src/Shipping/PhpInvoice.php, line: 3}
+      - {kind: method, name: phpInvoiceTotal, parent: PhpInvoice, file: src/Billing/PhpInvoice.php}
+      - {kind: method, name: phpInvoiceTotal, parent: PhpInvoice, file: src/Shipping/PhpInvoice.php}
+
+- id: php/identity/same-stem-no-namespace
+  intent: Two helpers.php files in different directories without a namespace keep distinct functions.
+  constructs: [function_definition, DIM-ID-1]
+  status: pass
+  files:
+    src/billing/helpers.php: |
+      <?php
+      function format_amount($v) { return $v; }
+    src/shipping/helpers.php: |
+      <?php
+      function format_amount($v) { return $v; }
+  expect:
+    components:
+      - {kind: function, name: format_amount, parent: null, file: src/billing/helpers.php}
+      - {kind: function, name: format_amount, parent: null, file: src/shipping/helpers.php}
+
+- id: php/identity/braced-namespaces-one-file
+  intent: The same class name in two braced namespaces of one file gives two classes, each under its namespace.
+  constructs: [namespace_definition, compound_statement, class_declaration, DIM-ID-2]
+  status: pass
+  files:
+    src/models.php: |
+      <?php
+      namespace App\Orders {
+          class Item { public function save() {} }
+      }
+      namespace App\Catalog {
+          class Item { public function save() {} }
+      }
+  expect:
+    components:
+      - {kind: class, name: Item, parent: Orders, line: 3}
+      - {kind: class, name: Item, parent: Catalog, line: 6}
+      - {kind: method, name: save, parent: Item, line: 3}
+      - {kind: method, name: save, parent: Item, line: 6}
+
+- id: php/identity/same-method-two-classes
+  intent: Several classes in one file with a same-named method keep one method per class.
+  constructs: [class_declaration, method_declaration, DIM-ID-3]
+  status: pass
+  files:
+    src/Stores.php: |
+      <?php
+      namespace App\Stores;
+      class OrderStore
+      {
+          public function save() {}
+      }
+      class UserStore
+      {
+          public function save() {}
+      }
+      class CartStore
+      {
+          public function save() {}
+      }
+  expect:
+    components:
+      - {kind: method, name: save, parent: OrderStore, line: 5}
+      - {kind: method, name: save, parent: UserStore, line: 9}
+      - {kind: method, name: save, parent: CartStore, line: 13}
+
+- id: php/identity/function-and-method-same-name
+  intent: A namespace function and a method share a name; a bare call from the method reaches the function, as PHP requires.
+  constructs: [function_definition, method_declaration, function_call_expression, DIM-ID-5, DIM-CALL-12]
+  status: pass
+  files:
+    src/format.php: |
+      <?php
+      namespace App\Text;
+      function format($v) { return $v; }
+      class Printer
+      {
+          public function format($v) { return $v; }
+          public function show($v) { return format($v); }
+      }
+  expect:
+    components:
+      - {kind: function, name: format, parent: Text}
+      - {kind: method, name: format, parent: Printer}
+    edges:
+      - {from: {name: show}, to: {kind: function, name: format}}
+    no_edges:
+      - {from: {name: show}, to: {kind: method, name: format}}
+  metamorphic_gaps:
+    MR-4: Resolution ignores namespaces, so format() is relinked to the shadow namespace's format.
+
+- id: php/identity/closures-in-one-method
+  intent: An arrow function and a closure in one method are not components, and their calls belong to the enclosing method.
+  constructs: [arrow_function, anonymous_function, DIM-ID-6, DIM-CALL-9]
+  status: pass
+  files:
+    src/Pipeline.php: |
+      <?php
+      namespace App\Flow;
+      function helper($x) { return $x; }
+      function other($x) { return $x; }
+      class Pipeline
+      {
+          public function build(array $items)
+          {
+              $a = array_map(fn($x) => helper($x), $items);
+              $b = array_map(function ($x) { return other($x); }, $items);
+              return [$a, $b];
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: build, parent: Pipeline}
+    absent:
+      - {name: a}
+      - {name: b}
+      - {name: x}
+    edges:
+      - {from: {name: build}, to: {name: helper}}
+      - {from: {name: build}, to: {name: other}}
+  metamorphic_gaps:
+    MR-4: Resolution ignores namespaces, so the calls inside the closures are relinked to the shadow namespace's functions.
+
+- id: php/identity/reopened-namespace
+  intent: A namespace reopened in the same file and in another file collects all its classes without collisions.
+  constructs: [namespace_definition, class_declaration, DIM-ID-8]
+  status: pass
+  files:
+    src/models.php: |
+      <?php
+      namespace App\Models {
+          class Order {}
+      }
+      namespace App\Models {
+          class Invoice {}
+      }
+    src/more.php: |
+      <?php
+      namespace App\Models;
+      class Payment {}
+  expect:
+    components:
+      - {kind: class, name: Order, parent: Models}
+      - {kind: class, name: Invoice, parent: Models}
+      - {kind: class, name: Payment, parent: Models}
+
+- id: php/identity/conditional-branches
+  intent: A function defined in both branches of an if/else yields two distinct components with stable IDs.
+  constructs: [if_statement, function_definition, DIM-ID-9, DIM-ID-10, DIM-K-3]
+  status: pass
+  files:
+    src/polyfill.php: |
+      <?php
+      namespace App\Compat;
+      if (PHP_VERSION_ID >= 80000) {
+          function polyfill() { return 1; }
+      } else {
+          function polyfill() { return 2; }
+      }
+  expect:
+    components:
+      - {kind: function, name: polyfill, line: 4}
+      - {kind: function, name: polyfill, line: 6}
+
+- id: php/identity/function-exists-guard
+  intent: A function defined under a function_exists guard is a component and is callable from the same file.
+  constructs: [if_statement, function_definition, DIM-ID-9, DIM-K-3]
+  status: pass
+  files:
+    src/compat.php: |
+      <?php
+      if (!function_exists('str_contains_x')) {
+          function str_contains_x($h, $n) { return true; }
+      }
+      function check() { return str_contains_x('a', 'b'); }
+  expect:
+    components:
+      - {kind: function, name: str_contains_x, parent: null}
+    edges:
+      - {from: {name: check}, to: {name: str_contains_x}}

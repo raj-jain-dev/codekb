@@ -1,0 +1,333 @@
+- id: rust/identity/same-stem-different-dirs
+  intent: Two user.rs files in different directories each declare User and new; all stay distinct.
+  constructs: [struct_item, impl_item, function_item, DIM-ID-1]
+  status: pass
+  files:
+    src/billing/user.rs: |
+      pub struct User {
+          pub id: u32,
+      }
+
+      impl User {
+          pub fn new(id: u32) -> Self {
+              User { id }
+          }
+      }
+    src/accounts/user.rs: |
+      pub struct User {
+          pub email: String,
+      }
+
+      impl User {
+          pub fn new(email: String) -> Self {
+              User { email }
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: User, file: src/billing/user.rs, line: 1}
+      - {kind: class, name: User, file: src/accounts/user.rs, line: 1}
+      - {kind: method, name: new, parent: User, file: src/billing/user.rs, line: 6}
+      - {kind: method, name: new, parent: User, file: src/accounts/user.rs, line: 6}
+    closed_edges: false
+
+- id: rust/identity/same-name-different-modules
+  intent: total in two inline modules stays distinct, and billing::total() reaches the billing one.
+  constructs: [mod_item, declaration_list, scoped_identifier, DIM-ID-2, DIM-CALL-4]
+  status: known_gap
+  gap: "Functions in an inline mod are stored as methods with the module as parent."
+  files:
+    src/lib.rs: |
+      mod billing {
+          pub fn total(n: u32) -> u32 {
+              n * 2
+          }
+      }
+
+      mod report {
+          pub fn total(n: u32) -> u32 {
+              n
+          }
+      }
+
+      pub fn settle(n: u32) -> u32 {
+          billing::total(n)
+      }
+  expect:
+    components:
+      - {kind: function, name: total, line: 2}
+      - {kind: function, name: total, line: 8}
+    edges:
+      - {from: {name: settle}, to: {name: total, line: 2}}
+    no_edges:
+      - {from: {name: settle}, to: {name: total, line: 8}}
+  current:
+    components:
+      - {kind: method, name: total, parent: billing, line: 2}
+      - {kind: method, name: total, parent: report, line: 8}
+      - {kind: function, name: settle, parent: null, line: 13}
+    edges:
+      - {from: {name: settle}, to: {name: total, file: src/lib.rs, line: 2}}
+
+- id: rust/identity/same-method-two-impls-one-file
+  intent: close in two impl blocks for different types in one file gives two methods with distinct parents.
+  constructs: [impl_item, function_item, self_parameter, DIM-ID-3]
+  status: pass
+  files:
+    src/handles.rs: |
+      pub struct FileHandle;
+      pub struct SocketHandle;
+
+      impl FileHandle {
+          pub fn close(&self) -> bool {
+              true
+          }
+      }
+
+      impl SocketHandle {
+          pub fn close(&self) -> bool {
+              false
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: FileHandle, line: 1}
+      - {kind: class, name: SocketHandle, line: 2}
+      - {kind: method, name: close, parent: FileHandle, line: 5}
+      - {kind: method, name: close, parent: SocketHandle, line: 11}
+
+- id: rust/identity/same-name-nested-depths
+  intent: helper at top level, in an inline module, and nested in a function body are three distinct functions.
+  constructs: [function_item, mod_item, block, DIM-ID-5]
+  status: known_gap
+  gap: "Functions in an inline mod are stored as methods, a fn nested in a fn body is not extracted, and the call to the nested helper links to the top-level helper."
+  files:
+    src/depth.rs: |
+      fn helper() -> u32 {
+          1
+      }
+
+      mod inner {
+          pub fn helper() -> u32 {
+              2
+          }
+      }
+
+      pub fn outer() -> u32 {
+          fn helper() -> u32 {
+              3
+          }
+          helper()
+      }
+  expect:
+    components:
+      - {kind: function, name: helper, line: 1}
+      - {kind: function, name: helper, line: 6}
+      - {kind: function, name: helper, line: 12}
+      - {kind: function, name: outer, line: 11}
+    edges:
+      - {from: {name: outer}, to: {name: helper, line: 12}}
+    no_edges:
+      - {from: {name: outer}, to: {name: helper, line: 1}}
+      - {from: {name: outer}, to: {name: helper, line: 6}}
+  current:
+    components:
+      - {kind: function, name: helper, parent: null, line: 1}
+      - {kind: method, name: helper, parent: inner, line: 6}
+      - {kind: function, name: outer, parent: null, line: 11}
+    edges:
+      - {from: {name: outer}, to: {name: helper, file: src/depth.rs, line: 1}}
+
+- id: rust/identity/several-closures-one-scope
+  intent: Several closures in one function are not components and their calls belong to the enclosing function.
+  constructs: [closure_expression, let_declaration, DIM-ID-6, DIM-CALL-9]
+  status: pass
+  files:
+    src/pipeline.rs: |
+      fn fetch() -> u32 {
+          1
+      }
+
+      fn parse(n: u32) -> u32 {
+          n + 1
+      }
+
+      pub fn pipeline() -> u32 {
+          let first = || fetch();
+          let second = |n: u32| parse(n);
+          second(first())
+      }
+  expect:
+    components:
+      - {kind: function, name: fetch}
+      - {kind: function, name: parse}
+      - {kind: function, name: pipeline}
+    absent:
+      - {name: first}
+      - {name: second}
+    edges:
+      - {from: {name: pipeline}, to: {name: fetch}}
+      - {from: {name: pipeline}, to: {name: parse}}
+
+- id: rust/identity/same-trait-two-types
+  intent: impl Display for two types gives two fmt methods with distinct parents.
+  constructs: [impl_item, use_declaration, DIM-ID-7]
+  status: pass
+  files:
+    src/show.rs: |
+      use std::fmt;
+
+      pub struct Meters(f64);
+      pub struct Seconds(f64);
+
+      impl fmt::Display for Meters {
+          fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+              write!(f, "{}m", self.0)
+          }
+      }
+
+      impl fmt::Display for Seconds {
+          fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+              write!(f, "{}s", self.0)
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: fmt, parent: Meters, line: 7}
+      - {kind: method, name: fmt, parent: Seconds, line: 13}
+
+- id: rust/identity/extension-trait-on-foreign-types
+  intent: A local trait implemented for String and for i32 gives one describe method per implementing type.
+  constructs: [trait_item, impl_item, primitive_type, DIM-ID-7]
+  status: known_gap
+  gap: "impl Trait for a primitive type (i32) attaches the method to the trait, because primitive_type is not recognized as an impl target."
+  files:
+    src/describe.rs: |
+      pub trait Describe {
+          fn describe(&self) -> String;
+      }
+
+      impl Describe for String {
+          fn describe(&self) -> String {
+              self.clone()
+          }
+      }
+
+      impl Describe for i32 {
+          fn describe(&self) -> String {
+              format!("{}", self)
+          }
+      }
+  expect:
+    components:
+      - {kind: interface, name: Describe, line: 1}
+      - {kind: method, name: describe, parent: Describe, line: 2}
+      - {kind: method, name: describe, parent: String, line: 6}
+      - {kind: method, name: describe, parent: i32, line: 12}
+  current:
+    components:
+      - {kind: interface, name: Describe, parent: null, line: 1}
+      - {kind: method, name: describe, parent: Describe, line: 2}
+      - {kind: method, name: describe, parent: String, line: 6}
+      - {kind: method, name: describe, parent: Describe, line: 12}
+
+- id: rust/identity/two-traits-same-method-one-type
+  intent: Display and Debug both implemented for one type give two distinct fmt methods.
+  constructs: [impl_item, DIM-ID-8, DIM-ID-7]
+  status: pass
+  files:
+    src/money.rs: |
+      use std::fmt;
+
+      pub struct Money(i64);
+
+      impl fmt::Display for Money {
+          fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+              write!(f, "${}", self.0)
+          }
+      }
+
+      impl fmt::Debug for Money {
+          fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+              write!(f, "Money({})", self.0)
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: fmt, parent: Money, line: 6}
+      - {kind: method, name: fmt, parent: Money, line: 12}
+
+- id: rust/identity/several-impl-blocks-one-type
+  intent: Methods from two inherent impl blocks of one type all attach to that type.
+  constructs: [impl_item, DIM-ID-8]
+  status: pass
+  files:
+    src/counter.rs: |
+      pub struct Counter {
+          n: u32,
+      }
+
+      impl Counter {
+          pub fn bump(&mut self) {
+              self.n += 1;
+          }
+      }
+
+      impl Counter {
+          pub fn value(&self) -> u32 {
+              self.n
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: Counter, line: 1}
+      - {kind: method, name: bump, parent: Counter, line: 6}
+      - {kind: method, name: value, parent: Counter, line: 12}
+
+- id: rust/identity/cfg-alternatives-one-file
+  intent: Two cfg-gated definitions of the same function in one file are both kept, neither overwriting the other.
+  constructs: [attribute_item, function_item, DIM-ID-9, DIM-K-3]
+  status: pass
+  files:
+    src/platform.rs: |
+      #[cfg(unix)]
+      pub fn device() -> &'static str {
+          "/dev/null"
+      }
+
+      #[cfg(windows)]
+      pub fn device() -> &'static str {
+          "NUL"
+      }
+  expect:
+    components:
+      - {kind: function, name: device, line: 2}
+      - {kind: function, name: device, line: 7}
+
+- id: rust/identity/stable-ids-e2e
+  intent: A struct with an impl and a free function keep stable IDs, and a call on a typed parameter reaches the method.
+  constructs: [struct_item, impl_item, function_item, DIM-ID-10]
+  status: pass
+  e2e: true
+  files:
+    src/rsledger.rs: |
+      pub struct RsLedger {
+          rs_entries: Vec<i64>,
+      }
+
+      impl RsLedger {
+          pub fn rs_ledger_count(&self) -> usize {
+              self.rs_entries.len()
+          }
+      }
+
+      pub fn rs_ledger_size(rs_ledger_arg: &RsLedger) -> usize {
+          rs_ledger_arg.rs_ledger_count()
+      }
+  expect:
+    components:
+      - {kind: class, name: RsLedger, line: 1}
+      - {kind: method, name: rs_ledger_count, parent: RsLedger, line: 6}
+      - {kind: function, name: rs_ledger_size, line: 11}
+    edges:
+      - {from: {name: rs_ledger_size}, to: {name: rs_ledger_count}}

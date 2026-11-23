@@ -1,0 +1,419 @@
+- id: csharp/identity/same-stem-block-namespaces
+  intent: Two Invoice.cs files in different directories and block namespaces keep distinct classes and methods.
+  constructs: [namespace_declaration, class_declaration, method_declaration, DIM-ID-1]
+  status: pass
+  e2e: true
+  files:
+    src/Billing/CsInvoice.cs: |
+      namespace CsAcme.Billing
+      {
+          public class CsInvoice
+          {
+              public int CsInvoiceTotal() { return 1; }
+          }
+      }
+    src/Shipping/CsInvoice.cs: |
+      namespace CsAcme.Shipping
+      {
+          public class CsInvoice
+          {
+              public int CsInvoiceTotal() { return 2; }
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: CsInvoice, parent: Billing, file: src/Billing/CsInvoice.cs, line: 3}
+      - {kind: class, name: CsInvoice, parent: Shipping, file: src/Shipping/CsInvoice.cs, line: 3}
+      - {kind: method, name: CsInvoiceTotal, parent: CsInvoice, file: src/Billing/CsInvoice.cs, line: 5}
+      - {kind: method, name: CsInvoiceTotal, parent: CsInvoice, file: src/Shipping/CsInvoice.cs, line: 5}
+
+- id: csharp/identity/same-stem-no-namespace
+  intent: Two Helper.cs files in different directories without a namespace keep distinct classes.
+  constructs: [class_declaration, method_declaration, DIM-ID-1]
+  status: pass
+  files:
+    src/billing/Helper.cs: |
+      class Helper
+      {
+          public void Format() {}
+      }
+    src/shipping/Helper.cs: |
+      class Helper
+      {
+          public void Format() {}
+      }
+  expect:
+    components:
+      - {kind: class, name: Helper, parent: null, file: src/billing/Helper.cs}
+      - {kind: class, name: Helper, parent: null, file: src/shipping/Helper.cs}
+      - {kind: method, name: Format, parent: Helper, file: src/billing/Helper.cs}
+      - {kind: method, name: Format, parent: Helper, file: src/shipping/Helper.cs}
+
+- id: csharp/identity/same-class-two-namespaces-one-file
+  intent: The same class name in two block namespaces of one file gives two classes, each under its namespace.
+  constructs: [namespace_declaration, class_declaration, DIM-ID-2]
+  status: pass
+  files:
+    src/Models.cs: |
+      namespace Acme.Orders
+      {
+          public class Item { public void Save() {} }
+      }
+      namespace Acme.Catalog
+      {
+          public class Item { public void Save() {} }
+      }
+  expect:
+    components:
+      - {kind: class, name: Item, parent: Orders, line: 3}
+      - {kind: class, name: Item, parent: Catalog, line: 7}
+      - {kind: method, name: Save, parent: Item, line: 3}
+      - {kind: method, name: Save, parent: Item, line: 7}
+
+- id: csharp/identity/file-scoped-namespace
+  intent: A file-scoped namespace (namespace A.B;) scopes its types like the block form does.
+  constructs: [file_scoped_namespace_declaration, class_declaration, DIM-ID-2]
+  status: known_gap
+  gap: File-scoped namespaces are ignored; types get a file-derived ID and no namespace parent, unlike the block form.
+  files:
+    src/Billing/Invoice.cs: |
+      namespace Acme.Billing;
+      public class Invoice
+      {
+          public int Total() { return 1; }
+      }
+    src/Shipping/Invoice.cs: |
+      namespace Acme.Shipping;
+      public class Invoice
+      {
+          public int Total() { return 2; }
+      }
+  expect:
+    components:
+      - {kind: class, name: Invoice, parent: Billing, file: src/Billing/Invoice.cs, line: 2}
+      - {kind: class, name: Invoice, parent: Shipping, file: src/Shipping/Invoice.cs, line: 2}
+      - {kind: method, name: Total, parent: Invoice, file: src/Billing/Invoice.cs}
+      - {kind: method, name: Total, parent: Invoice, file: src/Shipping/Invoice.cs}
+  current:
+    components:
+      - {kind: class, name: Invoice, parent: null, file: src/Billing/Invoice.cs, line: 2}
+      - {kind: class, name: Invoice, parent: null, file: src/Shipping/Invoice.cs, line: 2}
+      - {kind: method, name: Total, parent: Invoice, file: src/Billing/Invoice.cs}
+      - {kind: method, name: Total, parent: Invoice, file: src/Shipping/Invoice.cs}
+
+- id: csharp/identity/same-method-two-classes
+  intent: Two classes in one file with a same-named method keep both, and a bare call reaches its own class's method.
+  constructs: [class_declaration, method_declaration, invocation_expression, DIM-ID-3]
+  status: pass
+  files:
+    src/CsStores.cs: |
+      namespace CsAcme.Stores
+      {
+          public class CsOrderStore
+          {
+              public void CsStoreSave() {}
+              public void CsOrderCommit() { CsStoreSave(); }
+          }
+          public class CsUserStore
+          {
+              public void CsStoreSave() {}
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: CsStoreSave, parent: CsOrderStore, line: 5}
+      - {kind: method, name: CsStoreSave, parent: CsUserStore, line: 10}
+    edges:
+      - {from: {name: CsOrderCommit}, to: {name: CsStoreSave, parent: CsOrderStore}}
+    no_edges:
+      - {from: {name: CsOrderCommit}, to: {name: CsStoreSave, parent: CsUserStore}}
+
+- id: csharp/identity/overload-arity
+  intent: Overloads that differ by arity stay distinct, and each call reaches its own overload.
+  constructs: [method_declaration, DIM-ID-4]
+  status: known_gap
+  gap: Overloads get distinct IDs, but every call resolves to the first overload, so the two-argument call has no edge.
+  files:
+    src/OrderService.cs: |
+      namespace Acme.Orders
+      {
+          public class OrderService
+          {
+              public void Save(int id) {}
+              public void Save(int id, bool force) {}
+              public void Run() { Save(1); Save(1, true); }
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: Save, parent: OrderService, line: 5}
+      - {kind: method, name: Save, parent: OrderService, line: 6}
+    edges:
+      - {from: {name: Run}, to: {name: Save, line: 5}}
+      - {from: {name: Run}, to: {name: Save, line: 6}}
+  current:
+    components:
+      - {kind: method, name: Save, parent: OrderService, line: 5}
+      - {kind: method, name: Save, parent: OrderService, line: 6}
+    edges:
+      - {from: {name: Run}, to: {name: Save, line: 5}}
+
+- id: csharp/identity/overload-parameter-type
+  intent: Overloads that differ by parameter type stay distinct, and a string argument reaches the string overload.
+  constructs: [method_declaration, DIM-ID-4]
+  status: known_gap
+  gap: The call Print("a") is linked to Print(int), the first overload, instead of Print(string).
+  files:
+    src/Printer.cs: |
+      namespace Acme.Output
+      {
+          public class Printer
+          {
+              public void Print(int value) {}
+              public void Print(string value) {}
+              public void Go() { Print("a"); }
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: Print, parent: Printer, line: 5}
+      - {kind: method, name: Print, parent: Printer, line: 6}
+    edges:
+      - {from: {name: Go}, to: {name: Print, line: 6}}
+    no_edges:
+      - {from: {name: Go}, to: {name: Print, line: 5}}
+  current:
+    components:
+      - {kind: method, name: Print, parent: Printer, line: 5}
+      - {kind: method, name: Print, parent: Printer, line: 6}
+    edges:
+      - {from: {name: Go}, to: {name: Print, line: 5}}
+
+- id: csharp/identity/overload-generic-parameter
+  intent: A generic overload Map<T> and a non-generic Map stay distinct, and Map<int>(...) reaches the generic one.
+  constructs: [method_declaration, generic_name, type_parameter_list, DIM-ID-4]
+  status: known_gap
+  gap: Map<int>(1) is linked to the non-generic Map, the first overload, instead of Map<T>.
+  files:
+    src/Mapper.cs: |
+      namespace Acme.Core
+      {
+          public class Mapper
+          {
+              public object Map(object o) { return o; }
+              public T Map<T>(object o) { return default; }
+              public void Use() { Map<int>(1); }
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: Map, parent: Mapper, line: 5}
+      - {kind: method, name: Map, parent: Mapper, line: 6}
+    edges:
+      - {from: {name: Use}, to: {name: Map, line: 6}}
+    no_edges:
+      - {from: {name: Use}, to: {name: Map, line: 5}}
+  current:
+    components:
+      - {kind: method, name: Map, parent: Mapper, line: 5}
+      - {kind: method, name: Map, parent: Mapper, line: 6}
+    edges:
+      - {from: {name: Use}, to: {name: Map, line: 5}}
+
+- id: csharp/identity/nested-same-name-depths
+  intent: A method name repeated in a class, its nested class and a doubly nested class gives three components with the right parents.
+  constructs: [class_declaration, method_declaration, DIM-ID-5, DIM-K-2]
+  status: pass
+  files:
+    src/Outer.cs: |
+      namespace Acme.Core
+      {
+          public class Outer
+          {
+              public void Handle() {}
+              public class Inner
+              {
+                  public void Handle() {}
+                  public class Deep
+                  {
+                      public void Handle() {}
+                  }
+              }
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: Inner, parent: Outer}
+      - {kind: class, name: Deep, parent: Inner}
+      - {kind: method, name: Handle, parent: Outer, line: 5}
+      - {kind: method, name: Handle, parent: Inner, line: 8}
+      - {kind: method, name: Handle, parent: Deep, line: 11}
+
+- id: csharp/identity/lambdas-in-one-method
+  intent: Several lambdas and an anonymous delegate in one method are not components, and their calls belong to the enclosing method.
+  constructs: [lambda_expression, anonymous_method_expression, DIM-ID-6, DIM-CALL-9]
+  status: pass
+  files:
+    src/Pipeline.cs: |
+      using System;
+      namespace Acme.Core
+      {
+          public class Pipeline
+          {
+              public int Step(int x) { return x; }
+              public int Other(int x) { return x; }
+              public void Build()
+              {
+                  Func<int, int> a = x => Step(x);
+                  Func<int, int> b = x => Other(x);
+                  Action c = delegate { Step(2); };
+              }
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: Build, parent: Pipeline}
+    absent:
+      - {name: a}
+      - {name: b}
+      - {name: c}
+      - {name: x}
+    edges:
+      - {from: {name: Build}, to: {name: Step}}
+      - {from: {name: Build}, to: {name: Other}}
+
+- id: csharp/identity/extension-methods-same-name
+  intent: Extension methods with the same name on different receiver types stay distinct.
+  constructs: [method_declaration, parameter, DIM-ID-7]
+  status: pass
+  files:
+    src/Ext.cs: |
+      namespace Acme.Text
+      {
+          public static class StringExt
+          {
+              public static string Slug(this string s) { return s; }
+          }
+          public static class IntExt
+          {
+              public static string Slug(this int n) { return ""; }
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: Slug, parent: StringExt, attrs: {is_static: true, parameters: [s]}}
+      - {kind: method, name: Slug, parent: IntExt, attrs: {is_static: true, parameters: [n]}}
+
+- id: csharp/identity/partial-class-block-namespace
+  intent: A partial class split across two files in a block namespace keeps both declarations, and a call across the parts resolves.
+  constructs: [class_declaration, namespace_declaration, DIM-ID-8]
+  status: known_gap
+  gap: Both partial declarations get the ID Acme.Shop.Report, so one part's class is overwritten (which one depends on file order); the methods survive.
+  files:
+    src/Report.Part1.cs: |
+      namespace Acme.Shop
+      {
+          public partial class Report
+          {
+              public void Load() { Render(); }
+          }
+      }
+    src/Report.Part2.cs: |
+      namespace Acme.Shop
+      {
+          public partial class Report
+          {
+              public void Render() {}
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: Report, file: src/Report.Part1.cs}
+      - {kind: class, name: Report, file: src/Report.Part2.cs}
+      - {kind: method, name: Load, parent: Report}
+      - {kind: method, name: Render, parent: Report}
+    edges:
+      - {from: {name: Load}, to: {name: Render}}
+  current:
+    components:
+      - {kind: class, name: Report, count: 1}
+      - {kind: method, name: Load, parent: Report}
+      - {kind: method, name: Render, parent: Report}
+    edges:
+      - {from: {name: Load}, to: {name: Render}}
+    invariants_violated: [INV-1]
+  metamorphic_gaps:
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-4: The shadow copies also collide, and Load's call to Render is relinked to the shadow namespace's Render.
+    MR-8b: Which partial declaration survives the ID collision depends on parse order, so a refresh keeps the other part.
+
+- id: csharp/identity/partial-class-file-scoped
+  intent: A partial class split across two files with file-scoped namespaces keeps both parts and links a call across them.
+  constructs: [class_declaration, file_scoped_namespace_declaration, DIM-ID-8, DIM-CALL-1]
+  status: pass
+  files:
+    src/Report.Part1.cs: |
+      namespace Acme.Shop;
+      public partial class Report
+      {
+          public void Load() { Render(); }
+      }
+    src/Report.Part2.cs: |
+      namespace Acme.Shop;
+      public partial class Report
+      {
+          public void Render() {}
+      }
+  expect:
+    components:
+      - {kind: class, name: Report, file: src/Report.Part1.cs}
+      - {kind: class, name: Report, file: src/Report.Part2.cs}
+    edges:
+      - {from: {name: Load}, to: {name: Render}}
+  metamorphic_gaps:
+    MR-4: With the file-scoped namespace ignored, the bare call Render() is relinked to the shadow namespace's Render instead of the original partial part.
+
+- id: csharp/identity/preprocessor-branches
+  intent: A method defined in both branches of #if/#else yields two distinct components.
+  constructs: [preproc_if, preproc_else, method_declaration, DIM-ID-9, DIM-K-3]
+  status: pass
+  files:
+    src/Flags.cs: |
+      namespace Acme.Core
+      {
+          public class Flags
+          {
+      #if DEBUG
+              public void Trace() { }
+      #else
+              public void Trace() {}
+      #endif
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: Trace, parent: Flags, line: 6}
+      - {kind: method, name: Trace, parent: Flags, line: 8}
+
+- id: csharp/identity/overload-ids-stable
+  intent: Overloads and overloaded constructors get distinct IDs that are identical across runs and survive edits above them.
+  constructs: [method_declaration, constructor_declaration, DIM-ID-10, DIM-ID-4]
+  status: pass
+  files:
+    src/Savings.cs: |
+      namespace Acme.Bank
+      {
+          public class Savings
+          {
+              public Savings(int id) {}
+              public Savings() {}
+              public void Deposit(int amount) {}
+              public void Deposit(decimal amount, string memo) {}
+          }
+      }
+  expect:
+    components:
+      - {kind: constructor, name: Savings, parent: Savings, line: 5}
+      - {kind: constructor, name: Savings, parent: Savings, line: 6}
+      - {kind: method, name: Deposit, parent: Savings, line: 7}
+      - {kind: method, name: Deposit, parent: Savings, line: 8}

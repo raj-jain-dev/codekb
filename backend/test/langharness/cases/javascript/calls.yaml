@@ -1,0 +1,160 @@
+- id: javascript/calls/bare-same-file
+  intent: A bare call to a function in the same file reaches it.
+  constructs: [call_expression, function_declaration, DIM-CALL-1]
+  status: pass
+  e2e: true
+  files:
+    src/invoice.js: |
+      function jsInvoiceTax(amount) {
+        return amount * 0.2;
+      }
+      function jsInvoiceTotal(amount) {
+        return amount + jsInvoiceTax(amount);
+      }
+      module.exports = { jsInvoiceTotal };
+  expect:
+    components:
+      - {kind: function, name: jsInvoiceTax, parent: null, line: 1}
+      - {kind: function, name: jsInvoiceTotal, parent: null, line: 4}
+    edges:
+      - {from: {name: jsInvoiceTotal}, to: {name: jsInvoiceTax}}
+
+- id: javascript/calls/es-import-other-file
+  intent: A call to a named ES import reaches the function in the imported file.
+  constructs: [import_statement, named_imports, import_specifier, DIM-CALL-1]
+  status: pass
+  files:
+    src/money.mjs: |
+      export function roundCents(value) {
+        return Math.round(value * 100) / 100;
+      }
+    src/checkout.mjs: |
+      import { roundCents } from "./money.mjs";
+      export function checkoutTotal(value) {
+        return roundCents(value);
+      }
+  expect:
+    components:
+      - {kind: function, name: roundCents, file: src/money.mjs, language: javascript}
+    edges:
+      - {from: {name: checkoutTotal}, to: {name: roundCents}}
+  metamorphic_gaps:
+    MR-4: Imports are not used to resolve calls; with a copy of money.mjs in another directory the call goes to the copy.
+
+- id: javascript/calls/this-method
+  intent: this.validate() reaches the method of the enclosing class, not a same-named method of another class.
+  constructs: [this, member_expression, DIM-CALL-2]
+  status: known_gap
+  gap: this.validate() produces no edge.
+  files:
+    src/carts.js: |
+      class Cart {
+        validate() { return true; }
+        submit() {
+          this.validate();
+        }
+      }
+      class Wishlist {
+        validate() { return false; }
+      }
+      module.exports = { Cart, Wishlist };
+  expect:
+    edges:
+      - {from: {name: submit}, to: {name: validate, parent: Cart}}
+    no_edges:
+      - {from: {name: submit}, to: {name: validate, parent: Wishlist}}
+  current:
+    edges: []
+
+- id: javascript/calls/super-method
+  intent: super.save() reaches the parent class method, not the overriding method.
+  constructs: [super, class_heritage, DIM-CALL-3]
+  status: known_gap
+  gap: super.save() produces no edge.
+  files:
+    src/models.js: |
+      class BaseModel {
+        save() {}
+      }
+      class User extends BaseModel {
+        save() {
+          super.save();
+        }
+      }
+      module.exports = { User };
+  expect:
+    edges:
+      - {from: {name: save, parent: User}, to: {name: save, parent: BaseModel}}
+  current:
+    edges: []
+
+- id: javascript/calls/super-constructor
+  intent: super(...) in a constructor reaches the parent class constructor.
+  constructs: [super, call_expression, DIM-CALL-3, DIM-CALL-8]
+  status: known_gap
+  gap: A super(...) constructor call produces no edge.
+  files:
+    src/errors.js: |
+      class AppError {
+        constructor(message) {
+          this.message = message;
+        }
+      }
+      class NotFound extends AppError {
+        constructor(path) {
+          super("missing " + path);
+        }
+      }
+      module.exports = { NotFound };
+  expect:
+    components:
+      - {kind: constructor, parent: AppError, line: 2}
+      - {kind: constructor, parent: NotFound, line: 7}
+    edges:
+      - {from: {kind: constructor, parent: NotFound}, to: {kind: constructor, parent: AppError}}
+  current:
+    components:
+      - {kind: constructor, parent: AppError, line: 2}
+      - {kind: constructor, parent: NotFound, line: 7}
+    edges: []
+
+- id: javascript/calls/static-method
+  intent: A static call Class.method() reaches the static method.
+  constructs: [member_expression, method_definition, DIM-CALL-4]
+  status: pass
+  e2e: true
+  files:
+    src/ids.js: |
+      class JsIdFactory {
+        static jsNextId() { return "id"; }
+      }
+      function jsNewOrderId() {
+        return JsIdFactory.jsNextId();
+      }
+      module.exports = { jsNewOrderId };
+  expect:
+    components:
+      - {kind: class, name: JsIdFactory, parent: null}
+      - {kind: method, name: jsNextId, parent: JsIdFactory, line: 2}
+      - {kind: function, name: jsNewOrderId, parent: null, line: 4}
+    edges:
+      - {from: {name: jsNewOrderId}, to: {name: jsNextId}}
+
+- id: javascript/calls/qualified-object-method
+  intent: A qualified call through an object literal reaches the object's method.
+  constructs: [member_expression, pair, DIM-CALL-4]
+  status: pass
+  files:
+    src/config.js: |
+      const Config = {
+        load() {
+          return {};
+        },
+      };
+      function boot() {
+        return Config.load();
+      }
+      module.exports = { boot };
+  expect:
+    edges:
+      - {from: {name: boot}, to: {name: load, parent: Config}}

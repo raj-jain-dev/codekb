@@ -1,0 +1,207 @@
+- id: javascript/identity/same-stem-files
+  intent: Same-named functions in two files with the same stem in different directories stay distinct, and each local call reaches its own file's function.
+  constructs: [function_declaration, DIM-ID-1]
+  status: pass
+  files:
+    src/billing/service.js: |
+      function computeFee(amount) {
+        return amount * 0.02;
+      }
+      function billingQuote(amount) {
+        return computeFee(amount);
+      }
+      module.exports = { billingQuote };
+    src/shipping/service.js: |
+      function computeFee(weight) {
+        return weight * 3;
+      }
+      function shippingQuote(weight) {
+        return computeFee(weight);
+      }
+      module.exports = { shippingQuote };
+  expect:
+    components:
+      - {kind: function, name: computeFee, file: src/billing/service.js, line: 1}
+      - {kind: function, name: computeFee, file: src/shipping/service.js, line: 1}
+    edges:
+      - {from: {name: billingQuote}, to: {name: computeFee, file: src/billing/service.js}}
+      - {from: {name: shippingQuote}, to: {name: computeFee, file: src/shipping/service.js}}
+
+- id: javascript/identity/object-namespaces
+  intent: The same method name in two object-literal namespaces of one file gives two methods, each under its object, and a qualified call reaches the right one.
+  constructs: [object, pair, method_definition, DIM-ID-2]
+  status: pass
+  files:
+    src/pricing.js: |
+      const Retail = {
+        discount(total) {
+          return total * 0.1;
+        },
+      };
+      const Wholesale = {
+        discount(total) {
+          return total * 0.3;
+        },
+      };
+      function retailPrice(total) {
+        return total - Retail.discount(total);
+      }
+      module.exports = { retailPrice, Wholesale };
+  expect:
+    components:
+      - {kind: constant, name: Retail, parent: null}
+      - {kind: constant, name: Wholesale, parent: null}
+      - {kind: method, name: discount, parent: Retail, line: 2}
+      - {kind: method, name: discount, parent: Wholesale, line: 7}
+    edges:
+      - {from: {name: retailPrice}, to: {name: discount, parent: Retail}}
+
+- id: javascript/identity/same-method-two-classes
+  intent: The same method name in two classes of one file gives two methods, each under its class.
+  constructs: [class_declaration, method_definition, DIM-ID-3]
+  status: pass
+  files:
+    src/stores.js: |
+      class OrderStore {
+        save(id) {}
+      }
+      class InvoiceStore {
+        save(id) {}
+      }
+      module.exports = { OrderStore, InvoiceStore };
+  expect:
+    components:
+      - {kind: class, name: OrderStore}
+      - {kind: class, name: InvoiceStore}
+      - {kind: method, name: save, parent: OrderStore, line: 2}
+      - {kind: method, name: save, parent: InvoiceStore, line: 5}
+    absent:
+      - {name: id}
+
+- id: javascript/identity/nested-same-name
+  intent: A nested function is a function under its parent, and the same name at top level and nested gives two components.
+  constructs: [function_declaration, statement_block, DIM-ID-5, DIM-K-5]
+  status: known_gap
+  gap: The nested function keeps its parent but is classified as a method instead of a function.
+  files:
+    src/report.js: |
+      function buildReport() {
+        function header() {
+          return "nested";
+        }
+        return header();
+      }
+      function header() {
+        return "top";
+      }
+      module.exports = { buildReport, header };
+  expect:
+    components:
+      - {kind: function, name: buildReport, parent: null}
+      - {kind: function, name: header, parent: buildReport, line: 2}
+      - {kind: function, name: header, parent: null, line: 7}
+    edges:
+      - {from: {name: buildReport}, to: {name: header, line: 2}}
+  current:
+    components:
+      - {kind: method, name: header, parent: buildReport, line: 2}
+      - {kind: function, name: header, parent: null, line: 7}
+    edges:
+      - {from: {name: buildReport}, to: {name: header, line: 2}}
+
+- id: javascript/identity/anonymous-arrows-module-scope
+  intent: Several anonymous arrow handlers at module scope do not collapse into one ID or produce components named after their parameters.
+  constructs: [arrow_function, call_expression, DIM-ID-6]
+  status: pass
+  files:
+    src/routes.js: |
+      const express = require("express");
+      const router = express.Router();
+      function listOrders() {}
+      function createOrder() {}
+      router.get("/orders", (req, res) => listOrders());
+      router.post("/orders", (req, res) => createOrder());
+      module.exports = router;
+  expect:
+    components:
+      - {kind: function, name: listOrders}
+      - {kind: function, name: createOrder}
+    absent:
+      - {name: req}
+      - {name: res}
+
+- id: javascript/identity/class-reopened-by-prototype
+  intent: A method added to a class through its prototype is a member of the class next to the declared methods.
+  constructs: [class_declaration, assignment_expression, DIM-ID-8]
+  status: pass
+  files:
+    src/cart.js: |
+      class Cart {
+        add(item) {}
+      }
+      Cart.prototype.remove = function (item) {};
+      module.exports = Cart;
+  expect:
+    components:
+      - {kind: class, name: Cart, line: 1}
+      - {kind: method, name: add, parent: Cart, line: 2}
+      - {kind: method, name: remove, parent: Cart, line: 4}
+
+- id: javascript/identity/conditional-definitions
+  intent: Same-named functions defined in two branches stay distinct, keep their enclosing function as parent, and each call reaches its own branch's function.
+  constructs: [function_declaration, if_statement, else_clause, DIM-ID-9]
+  status: known_gap
+  gap: Functions declared inside if and else blocks of a function are not extracted at all.
+  files:
+    src/choose.js: |
+      function quickPath() { return 1; }
+      function carefulPath() { return 2; }
+      function choose(fast) {
+        if (fast) {
+          function pick() { return quickPath(); }
+          return pick();
+        } else {
+          function pick() { return carefulPath(); }
+          return pick();
+        }
+      }
+      module.exports = { choose };
+  expect:
+    components:
+      - {kind: function, name: pick, parent: choose, line: 5}
+      - {kind: function, name: pick, parent: choose, line: 8}
+    edges:
+      - {from: {name: choose}, to: {name: pick, line: 5}}
+      - {from: {name: choose}, to: {name: pick, line: 8}}
+      - {from: {name: pick, line: 5}, to: {name: quickPath}}
+      - {from: {name: pick, line: 8}, to: {name: carefulPath}}
+  current:
+    absent:
+      - {name: pick}
+    edges: []
+
+- id: javascript/identity/stable-ids
+  intent: A file with a class, its methods and a function gives the same IDs on every run.
+  constructs: [class_declaration, method_definition, function_declaration, DIM-ID-10]
+  status: pass
+  e2e: true
+  files:
+    src/ledger.js: |
+      class JsLedger {
+        jsAddEntry(entry) {
+          return entry;
+        }
+        jsClearEntries() {
+          return [];
+        }
+      }
+      function jsOpenLedger() {
+        return [];
+      }
+      module.exports = { JsLedger, jsOpenLedger };
+  expect:
+    components:
+      - {kind: class, name: JsLedger, parent: null, line: 1, end_line: 8}
+      - {kind: method, name: jsAddEntry, parent: JsLedger, line: 2}
+      - {kind: method, name: jsClearEntries, parent: JsLedger, line: 5}
+      - {kind: function, name: jsOpenLedger, parent: null, line: 9}

@@ -1,0 +1,237 @@
+- id: kotlin/calls/bare-call-same-file
+  intent: A bare call to a top-level function in the same file produces an edge.
+  constructs: [DIM-CALL-1, call_expression]
+  status: pass
+  e2e: true
+  files:
+    src/main/kotlin/com/ktshop/KtPricing.kt: |
+      package com.ktshop
+
+      fun ktBasePrice(): Int = 100
+
+      fun ktFinalPrice(): Int {
+          return ktBasePrice() * 2
+      }
+  expect:
+    components:
+      - {kind: function, name: ktBasePrice, parent: null}
+      - {kind: function, name: ktFinalPrice, parent: null}
+    edges:
+      - {from: {name: ktFinalPrice}, to: {name: ktBasePrice}}
+
+- id: kotlin/calls/bare-call-same-package-other-file
+  intent: A bare call to a top-level function declared in another file of the same package reaches it.
+  constructs: [DIM-CALL-1, call_expression, package_header]
+  status: pass
+  files:
+    src/main/kotlin/com/shop/Taxes.kt: |
+      package com.shop
+
+      fun vat(amount: Long): Long = amount / 5
+    src/main/kotlin/com/shop/Totals.kt: |
+      package com.shop
+
+      fun gross(amount: Long): Long = amount + vat(amount)
+  expect:
+    edges:
+      - {from: {name: gross}, to: {name: vat}}
+  metamorphic_gaps:
+    MR-4: With a copy of the files in another package, gross's vat() call resolves to the copy instead of its own package.
+
+- id: kotlin/calls/bare-call-imported-from-other-package
+  intent: A bare call to a top-level function imported from another package reaches the imported function, not a same-named one elsewhere.
+  constructs: [DIM-CALL-1, DIM-CALL-5, import, call_expression]
+  status: known_gap
+  gap: The import is ignored; normalize() resolves to com.shop.money.normalize instead of the imported com.shop.text.normalize.
+  files:
+    src/main/kotlin/com/shop/text/Strings.kt: |
+      package com.shop.text
+
+      fun normalize(s: String): String = s.trim()
+    src/main/kotlin/com/shop/money/Amounts.kt: |
+      package com.shop.money
+
+      fun normalize(s: String): String = s.replace(",", "")
+    src/main/kotlin/com/shop/Forms.kt: |
+      package com.shop
+
+      import com.shop.text.normalize
+
+      fun cleanName(raw: String): String = normalize(raw)
+  expect:
+    edges:
+      - {from: {name: cleanName}, to: {name: normalize, file: src/main/kotlin/com/shop/text/Strings.kt}}
+    no_edges:
+      - {from: {name: cleanName}, to: {name: normalize, file: src/main/kotlin/com/shop/money/Amounts.kt}}
+  metamorphic_gaps:
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-4: With a copy of the files in another package, normalize() resolves to the copy.
+    MR-8a: A refresh resolves normalize() to a different function than a full index does.
+  current:
+    edges:
+      - {from: {name: cleanName}, to: {name: normalize, file: src/main/kotlin/com/shop/money/Amounts.kt}}
+
+- id: kotlin/calls/this-qualified-call
+  intent: this.save() reaches the method of the caller's own class, not a same-named method in another class.
+  constructs: [DIM-CALL-2, this_expression, navigation_expression]
+  status: known_gap
+  gap: this.save() produces no edge.
+  files:
+    src/main/kotlin/com/shop/Drafts.kt: |
+      package com.shop
+
+      class Archive {
+          fun save() {}
+      }
+
+      class Drafts {
+          fun save() {}
+
+          fun close() {
+              this.save()
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: close}, to: {name: save, parent: Drafts}}
+    no_edges:
+      - {from: {name: close}, to: {name: save, parent: Archive}}
+  current:
+    edges: []
+
+- id: kotlin/calls/unqualified-call-prefers-own-class
+  intent: An unqualified call reaches the method of the caller's own class when a class in another file has a same-named method.
+  constructs: [DIM-CALL-2, call_expression]
+  status: pass
+  files:
+    src/main/kotlin/com/shop/web/PageHelper.kt: |
+      package com.shop.web
+
+      class PageHelper {
+          fun addPaginationModel() {}
+      }
+    src/main/kotlin/com/shop/web/OwnerController.kt: |
+      package com.shop.web
+
+      class OwnerController {
+          private fun addPaginationModel() {}
+
+          fun list(): String {
+              addPaginationModel()
+              return "owners"
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: list}, to: {name: addPaginationModel, parent: OwnerController}}
+    no_edges:
+      - {from: {name: list}, to: {name: addPaginationModel, parent: PageHelper}}
+
+- id: kotlin/calls/super-method-call
+  intent: super.process() reaches the superclass method, not the overriding method that makes the call.
+  constructs: [DIM-CALL-3, super_expression, navigation_expression]
+  status: known_gap
+  gap: super.process() produces no edge.
+  files:
+    src/main/kotlin/com/shop/Handlers.kt: |
+      package com.shop
+
+      open class BaseHandler {
+          open fun process() {}
+      }
+
+      class AuditHandler : BaseHandler() {
+          override fun process() {
+              super.process()
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: process, parent: BaseHandler}
+      - {kind: method, name: process, parent: AuditHandler}
+    edges:
+      - {from: {name: process, parent: AuditHandler}, to: {name: process, parent: BaseHandler}}
+  current:
+    edges: []
+
+- id: kotlin/calls/object-declaration-call
+  intent: A call qualified by an object declaration's name reaches the object's method, not a same-named method in another class.
+  constructs: [DIM-CALL-4, object_declaration, navigation_expression]
+  status: pass
+  files:
+    src/main/kotlin/com/shop/Registry.kt: |
+      package com.shop
+
+      object Registry {
+          fun register(name: String) {}
+      }
+
+      class Directory {
+          fun register(name: String) {}
+      }
+
+      fun boot() {
+          Registry.register("core")
+      }
+  expect:
+    components:
+      - {kind: class, name: Registry, parent: null}
+      - {kind: method, name: register, parent: Registry}
+    edges:
+      - {from: {name: boot}, to: {name: register, parent: Registry}}
+    no_edges:
+      - {from: {name: boot}, to: {name: register, parent: Directory}}
+
+- id: kotlin/calls/companion-object-call
+  intent: A companion object method is modeled as a member of its class, Token.create() reaches it, and a constructor call reaches the class.
+  constructs: [DIM-CALL-4, DIM-CALL-7, companion_object, navigation_expression, constructor_invocation]
+  status: pass
+  files:
+    src/main/kotlin/com/shop/Token.kt: |
+      package com.shop
+
+      class Token private constructor(val value: String) {
+          companion object {
+              fun create(): Token = Token("t")
+          }
+      }
+
+      class Session {
+          fun create(): Session = Session()
+      }
+
+      fun issue(): Token = Token.create()
+  expect:
+    components:
+      - {kind: method, name: create, parent: Session}
+      - {kind: method, name: create, parent: Token}
+    edges:
+      - {from: {name: issue}, to: {name: create, parent: Token}}
+      - {from: {name: create, parent: Token}, to: {kind: class, name: Token}}
+      - {from: {name: create, parent: Session}, to: {kind: class, name: Session}}
+    no_edges:
+      - {from: {name: issue}, to: {name: create, parent: Session}}
+  metamorphic_gaps:
+    MR-4: With a copy of the file in another package, the constructor calls Token(...) and Session() resolve to the copy's classes.
+
+- id: kotlin/calls/fully-qualified-call
+  intent: A call through a fully qualified object name reaches that object's function.
+  constructs: [DIM-CALL-4, navigation_expression]
+  status: known_gap
+  gap: A call through a fully qualified object name (com.shop.util.Ids.next()) produces no edge.
+  files:
+    src/main/kotlin/com/shop/util/Ids.kt: |
+      package com.shop.util
+
+      object Ids {
+          fun next(): String = "id"
+      }
+    src/main/kotlin/com/shop/Orders.kt: |
+      package com.shop
+
+      fun createOrder(): String = com.shop.util.Ids.next()
+  expect:
+    edges:
+      - {from: {name: createOrder}, to: {name: next, parent: Ids}}
+  current:
+    edges: []

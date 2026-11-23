@@ -1,0 +1,185 @@
+- id: terraform/identity/same-address-two-module-dirs
+  intent: The same address aws_s3_bucket.logs in two module directories stays two components, and each module's output references its own bucket.
+  constructs: [DIM-ID-1, DIM-ID-2, block, get_attr]
+  status: pass
+  files:
+    modules/a/main.tf: |
+      resource "aws_s3_bucket" "logs" {
+        bucket = "a-logs"
+      }
+
+      output "bucket_arn" {
+        value = aws_s3_bucket.logs.arn
+      }
+    modules/b/main.tf: |
+      resource "aws_s3_bucket" "logs" {
+        bucket = "b-logs"
+      }
+
+      output "bucket_arn" {
+        value = aws_s3_bucket.logs.arn
+      }
+  expect:
+    components:
+      - {kind: function, name: aws_s3_bucket.logs, file: modules/a/main.tf, line: 1, end_line: 3}
+      - {kind: function, name: aws_s3_bucket.logs, file: modules/b/main.tf, line: 1, end_line: 3}
+      - {kind: function, name: output.bucket_arn, count: 2}
+    edges:
+      - {from: {name: output.bucket_arn, file: modules/a/main.tf}, to: {name: aws_s3_bucket.logs, file: modules/a/main.tf}}
+      - {from: {name: output.bucket_arn, file: modules/b/main.tf}, to: {name: aws_s3_bucket.logs, file: modules/b/main.tf}}
+
+- id: terraform/identity/reference-stays-in-module-dir
+  intent: A reference resolves only within its own module directory; a resource declared only in another module directory is not a target.
+  constructs: [DIM-ID-2, DIM-CALL-13, get_attr]
+  status: known_gap
+  gap: The root output's aws_s3_bucket.logs reference links to the bucket in modules/storage, which the root module cannot address.
+  metamorphic_gaps:
+    MR-4: With a copy under aaa_shadow/, the root output's reference moves to the copy's bucket.
+  files:
+    main.tf: |
+      output "logs_arn" {
+        value = aws_s3_bucket.logs.arn
+      }
+    modules/storage/main.tf: |
+      resource "aws_s3_bucket" "logs" {
+        bucket = "logs"
+      }
+  expect:
+    components:
+      - {kind: function, name: output.logs_arn, file: main.tf}
+      - {kind: function, name: aws_s3_bucket.logs, file: modules/storage/main.tf}
+    no_edges:
+      - {from: {name: output.logs_arn}, to: {name: aws_s3_bucket.logs}}
+  current:
+    edges:
+      - {from: {name: output.logs_arn}, to: {name: aws_s3_bucket.logs}}
+
+- id: terraform/identity/same-name-different-block-types
+  intent: A resource, a data source, an output and a variable all named app in one file stay distinct, and each reference reaches the right one.
+  constructs: [DIM-ID-3, block, variable_expr]
+  status: pass
+  files:
+    main.tf: |
+      resource "aws_iam_role" "app" {
+        name = var.app
+      }
+
+      resource "aws_s3_bucket" "app" {
+        bucket = aws_iam_role.app.name
+      }
+
+      data "aws_s3_bucket" "app" {
+        bucket = "existing"
+      }
+
+      output "app" {
+        value = data.aws_s3_bucket.app.arn
+      }
+
+      variable "app" {}
+  expect:
+    components:
+      - {kind: function, name: aws_iam_role.app}
+      - {kind: function, name: aws_s3_bucket.app}
+      - {kind: function, name: data.aws_s3_bucket.app}
+      - {kind: function, name: output.app}
+      - {kind: variable, name: var.app}
+    edges:
+      - {from: {name: aws_iam_role.app}, to: {name: var.app}}
+      - {from: {name: aws_s3_bucket.app}, to: {name: aws_iam_role.app}}
+      - {from: {name: output.app}, to: {name: data.aws_s3_bucket.app}}
+    no_edges:
+      - {from: {name: output.app}, to: {name: aws_s3_bucket.app}}
+
+- id: terraform/identity/count-and-for-each
+  intent: A resource with count and one with for_each are one component each, and indexed references to their instances reach the block.
+  constructs: [DIM-ID-9, index, new_index, legacy_index, splat]
+  status: pass
+  files:
+    main.tf: |
+      resource "aws_instance" "web" {
+        count = 2
+        ami   = "ami-123"
+      }
+
+      resource "aws_eip" "web" {
+        for_each = toset(["a", "b"])
+        instance = aws_instance.web[0].id
+      }
+
+      output "web_ips" {
+        value = [aws_eip.web["a"].public_ip, aws_instance.web.*.private_ip]
+      }
+  expect:
+    components:
+      - {kind: function, name: aws_instance.web, count: 1}
+      - {kind: function, name: aws_eip.web, count: 1}
+      - {kind: function, name: output.web_ips}
+    edges:
+      - {from: {name: aws_eip.web}, to: {name: aws_instance.web}}
+      - {from: {name: output.web_ips}, to: {name: aws_eip.web}}
+      - {from: {name: output.web_ips}, to: {name: aws_instance.web}}
+
+- id: terraform/identity/provider-alias
+  intent: A default and an aliased provider configuration stay distinct, and a resource's provider = aws.west reaches the aliased one.
+  constructs: [DIM-ID-9, block, attribute]
+  status: known_gap
+  gap: Both provider blocks are named provider.aws whatever their alias, and provider = aws.west produces no edge.
+  files:
+    providers.tf: |
+      provider "aws" {
+        region = "us-east-1"
+      }
+
+      provider "aws" {
+        alias  = "west"
+        region = "us-west-2"
+      }
+    main.tf: |
+      resource "aws_s3_bucket" "replica" {
+        provider = aws.west
+        bucket   = "replica"
+      }
+  expect:
+    components:
+      - {kind: function, name: provider.aws, line: 1}
+      - {kind: function, name: provider.aws.west, line: 5}
+    edges:
+      - {from: {name: aws_s3_bucket.replica}, to: {name: provider.aws.west}}
+    no_edges:
+      - {from: {name: aws_s3_bucket.replica}, to: {name: provider.aws}}
+  current:
+    components:
+      - {kind: function, name: provider.aws, line: 1}
+      - {kind: function, name: provider.aws, line: 5}
+    absent:
+      - {name: provider.aws.west}
+    edges: []
+
+- id: terraform/identity/stable-addresses
+  intent: A variable, a local and a resource produce the same addresses and edges on every run.
+  constructs: [DIM-ID-10, block, attribute]
+  status: pass
+  metamorphic_gaps:
+    MR-4: With a copy under aaa_shadow/, local.tf_stable_name's var reference resolves to the copy's variable in another directory; the same-file preference does not cover variable blocks.
+  files:
+    stack/tf_stable.tf: |
+      variable "tf_stable_env" {
+        default = "dev"
+      }
+
+      locals {
+        tf_stable_name = "app-${var.tf_stable_env}"
+      }
+
+      resource "aws_sqs_queue" "tf_stable_jobs" {
+        name = local.tf_stable_name
+      }
+  expect:
+    components:
+      - {kind: variable, name: var.tf_stable_env, line: 1, end_line: 3}
+      - {kind: function, name: local.tf_stable_name, line: 6, end_line: 6}
+      - {kind: function, name: aws_sqs_queue.tf_stable_jobs, line: 9, end_line: 11}
+    edges:
+      - {from: {name: local.tf_stable_name}, to: {name: var.tf_stable_env}}
+      - {from: {name: aws_sqs_queue.tf_stable_jobs}, to: {name: local.tf_stable_name}}

@@ -1,0 +1,223 @@
+- id: ruby/seeds/class-self-block
+  intent: Methods inside class << self are singleton methods of the class, and a call to one through the class reaches it.
+  constructs: [singleton_class, method, call, DIM-K-2, DIM-CALL-4]
+  status: pass
+  files:
+    lib/registry.rb: |
+      class Registry
+        class << self
+          def lookup(key)
+            key
+          end
+        end
+      end
+
+      class Client
+        def fetch
+          Registry.lookup(:a)
+        end
+      end
+  expect:
+    components:
+      - {kind: class, name: Registry}
+      - {kind: method, name: lookup, parent: Registry, attrs: {is_static: true}}
+      - {kind: method, name: fetch, parent: Client}
+    edges:
+      - {from: {name: fetch}, to: {name: lookup}}
+- id: ruby/seeds/initialize-calls
+  intent: initialize is a constructor, and calls inside it are attributed to it.
+  constructs: [method, call, DIM-K-5, DIM-CALL-8]
+  status: known_gap
+  gap: Calls inside initialize are never analyzed because only functions and methods are treated as callers.
+  files:
+    lib/account.rb: |
+      class Account
+        def initialize(owner)
+          @owner = owner
+          register
+        end
+
+        def register
+          true
+        end
+      end
+  expect:
+    components:
+      - {kind: class, name: Account}
+      - {kind: constructor, name: initialize, parent: Account}
+      - {kind: method, name: register, parent: Account}
+    edges:
+      - {from: {name: initialize}, to: {name: register}}
+  current:
+    components:
+      - {kind: constructor, name: initialize, parent: Account}
+    edges: []
+- id: ruby/seeds/define-method
+  intent: define_method with a symbol creates a callable method, and a call to it resolves.
+  constructs: [call, simple_symbol, DIM-K-1]
+  status: pass
+  files:
+    lib/flags.rb: |
+      class Flags
+        define_method(:enabled) do
+          true
+        end
+
+        def check
+          enabled
+        end
+      end
+  expect:
+    components:
+      - {kind: class, name: Flags}
+      - {kind: method, name: enabled, parent: Flags}
+      - {kind: method, name: check, parent: Flags}
+    edges:
+      - {from: {name: check}, to: {name: enabled}}
+  metamorphic_gaps:
+    MR-4: The call moves to the shadow copy's enabled; bare calls resolve by global simple name, not by the enclosing class.
+- id: ruby/seeds/block-calls
+  intent: Calls inside a do-block and a brace block are attributed to the enclosing method.
+  constructs: [do_block, block, call, DIM-CALL-9]
+  status: pass
+  files:
+    lib/batch.rb: |
+      class Batch
+        def process(items)
+          items.each do |item|
+            handle(item)
+          end
+          items.map { |item| score(item) }
+        end
+
+        def handle(item)
+          item
+        end
+
+        def score(item)
+          1
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: process, parent: Batch}
+      - {kind: method, name: handle, parent: Batch}
+      - {kind: method, name: score, parent: Batch}
+    absent:
+      - {name: item}
+    edges:
+      - {from: {name: process}, to: {name: handle}}
+      - {from: {name: process}, to: {name: score}}
+  metamorphic_gaps:
+    MR-4: Both calls move to the shadow copy's Batch methods; bare calls resolve by global simple name, not by the enclosing class.
+- id: ruby/seeds/punctuated-method-names
+  intent: Methods ending in ?, ! and = keep their full names, and calls to them resolve.
+  constructs: [method, call, DIM-K-6]
+  status: known_gap
+  gap: An attribute assignment (self.label = x) produces no edge to the label= writer.
+  files:
+    lib/door.rb: |
+      class Door
+        def open?
+          true
+        end
+
+        def close!
+          false
+        end
+
+        def label=(value)
+          value
+        end
+
+        def toggle
+          close! if open?
+          self.label = "x"
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: "open?", parent: Door}
+      - {kind: method, name: "close!", parent: Door}
+      - {kind: method, name: "label=", parent: Door}
+      - {kind: method, name: toggle, parent: Door}
+    edges:
+      - {from: {name: toggle}, to: {name: "open?"}}
+      - {from: {name: toggle}, to: {name: "close!"}}
+      - {from: {name: toggle}, to: {name: "label="}}
+  current:
+    edges:
+      - {from: {name: toggle}, to: {name: "open?"}}
+      - {from: {name: toggle}, to: {name: "close!"}}
+  metamorphic_gaps:
+    MR-4: The open? and close! calls move to the shadow copy's Door methods; bare calls resolve by global simple name, not by the enclosing class.
+- id: ruby/seeds/attr-accessor
+  intent: attr_accessor generates a reader and a writer, and a call to the reader resolves.
+  constructs: [call, simple_symbol, DIM-K-5]
+  status: pass
+  e2e: true
+  files:
+    lib/rb_person.rb: |
+      class RbPerson
+        attr_accessor :rb_nickname
+
+        def rb_greeting
+          self.rb_nickname
+        end
+      end
+  expect:
+    components:
+      - {kind: class, name: RbPerson}
+      - {kind: method, name: rb_nickname, parent: RbPerson}
+      - {kind: method, name: "rb_nickname=", parent: RbPerson}
+      - {kind: method, name: rb_greeting, parent: RbPerson}
+    edges:
+      - {from: {name: rb_greeting}, to: {name: rb_nickname, parent: RbPerson}}
+- id: ruby/seeds/bare-call-as-operand
+  intent: A paren-less call used as an operand reaches the method it names.
+  constructs: [identifier, binary, DIM-CALL-1]
+  status: known_gap
+  gap: A paren-less call used as an operand (subtotal * 2) is not treated as a call, by design, so the edge is lost.
+  files:
+    lib/tax.rb: |
+      class Tax
+        def subtotal
+          10
+        end
+
+        def with_tax
+          subtotal * 2
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: subtotal, parent: Tax}
+      - {kind: method, name: with_tax, parent: Tax}
+    edges:
+      - {from: {name: with_tax}, to: {name: subtotal}}
+  current:
+    edges: []
+- id: ruby/seeds/local-shadows-method
+  intent: Reading a local variable that shares a method's name produces no edge to the method.
+  constructs: [identifier, assignment, DIM-CALL-12, DIM-K-4]
+  status: pass
+  files:
+    lib/report.rb: |
+      class Report
+        def title
+          "t"
+        end
+
+        def render
+          title = "local"
+          title
+        end
+      end
+  expect:
+    components:
+      - {kind: method, name: title, parent: Report}
+      - {kind: method, name: render, parent: Report}
+    absent:
+      - {name: title, parent: render}
+    no_edges:
+      - {from: {name: render}, to: {name: title}}

@@ -1,0 +1,613 @@
+- id: typescript/calls/bare-same-file
+  intent: A bare call to a function in the same file reaches it.
+  constructs: [call_expression, DIM-CALL-1]
+  status: pass
+  e2e: true
+  files:
+    src/invoice.ts: |
+      function tsInvoiceTax(amount: number): number {
+        return amount * 0.2;
+      }
+      export function tsInvoiceTotal(amount: number): number {
+        return amount + tsInvoiceTax(amount);
+      }
+  expect:
+    components:
+      - {kind: function, name: tsInvoiceTax, parent: null, line: 1}
+      - {kind: function, name: tsInvoiceTotal, parent: null, line: 4}
+    edges:
+      - {from: {name: tsInvoiceTotal}, to: {name: tsInvoiceTax}}
+
+- id: typescript/calls/imported-other-file
+  intent: A call to a named import reaches the function in the imported file.
+  constructs: [call_expression, import_statement, named_imports, import_specifier, DIM-CALL-1]
+  status: pass
+  files:
+    src/money.ts: |
+      export function roundCents(value: number): number {
+        return Math.round(value * 100) / 100;
+      }
+    src/checkout.ts: |
+      import { roundCents } from "./money";
+      export function checkoutTotal(value: number): number {
+        return roundCents(value);
+      }
+  expect:
+    edges:
+      - {from: {name: checkoutTotal}, to: {name: roundCents, file: src/money.ts}}
+  metamorphic_gaps:
+    MR-4: Imports are not used to resolve calls; with a copy of money.ts in another directory the call goes to the copy.
+
+- id: typescript/calls/this-method
+  intent: this.validate() reaches the method of the enclosing class, not a same-named method of another class.
+  constructs: [this, member_expression, DIM-CALL-2]
+  status: known_gap
+  gap: this.validate() produces no edge.
+  files:
+    src/carts.ts: |
+      export class Cart {
+        validate(): boolean { return true; }
+        submit(): void {
+          this.validate();
+        }
+      }
+      export class Wishlist {
+        validate(): boolean { return false; }
+      }
+  expect:
+    edges:
+      - {from: {name: submit}, to: {name: validate, parent: Cart}}
+    no_edges:
+      - {from: {name: submit}, to: {name: validate, parent: Wishlist}}
+  current:
+    edges: []
+
+- id: typescript/calls/super-method
+  intent: super.save() reaches the parent class method, not the overriding method.
+  constructs: [super, class_heritage, extends_clause, DIM-CALL-3]
+  status: known_gap
+  gap: super.save() produces no edge.
+  files:
+    src/models.ts: |
+      export class BaseModel {
+        save(): void {}
+      }
+      export class User extends BaseModel {
+        save(): void {
+          super.save();
+        }
+      }
+  expect:
+    edges:
+      - {from: {name: save, parent: User}, to: {name: save, parent: BaseModel}}
+  current:
+    edges: []
+
+- id: typescript/calls/static-method
+  intent: A static call Class.method() reaches the static method.
+  constructs: [member_expression, method_definition, DIM-CALL-4]
+  status: pass
+  files:
+    src/ids.ts: |
+      export class IdFactory {
+        static next(): string { return "id"; }
+      }
+      export function newOrderId(): string {
+        return IdFactory.next();
+      }
+  expect:
+    components:
+      - {kind: method, name: next, parent: IdFactory}
+    edges:
+      - {from: {name: newOrderId}, to: {name: next, parent: IdFactory}}
+
+- id: typescript/calls/namespace-import
+  intent: import * as ns then ns.f() reaches f in the imported module.
+  constructs: [namespace_import, import_clause, member_expression, DIM-CALL-5]
+  status: known_gap
+  gap: A call through a namespace import produces no edge.
+  files:
+    src/mathutil.ts: |
+      export function clamp(value: number): number {
+        return Math.min(Math.max(value, 0), 1);
+      }
+    src/opacity.ts: |
+      import * as mathutil from "./mathutil";
+      export function opacity(value: number): number {
+        return mathutil.clamp(value);
+      }
+  expect:
+    edges:
+      - {from: {name: opacity}, to: {name: clamp}}
+  current:
+    edges: []
+
+- id: typescript/calls/aliased-import
+  intent: import { f as g } then g() reaches f.
+  constructs: [import_specifier, named_imports, DIM-CALL-5]
+  status: known_gap
+  gap: A call through an aliased named import produces no edge.
+  files:
+    src/slug.ts: |
+      export function slugify(text: string): string {
+        return text.toLowerCase();
+      }
+    src/page.ts: |
+      import { slugify as toSlug } from "./slug";
+      export function pagePath(title: string): string {
+        return "/" + toSlug(title);
+      }
+  expect:
+    edges:
+      - {from: {name: pagePath}, to: {name: slugify}}
+  current:
+    edges: []
+
+- id: typescript/calls/re-export
+  intent: A call to a function imported through a barrel re-export reaches the original function.
+  constructs: [export_statement, export_clause, export_specifier, DIM-CALL-5]
+  status: pass
+  files:
+    src/lib/parse.ts: |
+      export function parseAmount(text: string): number {
+        return Number(text);
+      }
+    src/lib/index.ts: |
+      export { parseAmount } from "./parse";
+    src/form.ts: |
+      import { parseAmount } from "./lib";
+      export function readAmount(text: string): number {
+        return parseAmount(text);
+      }
+  expect:
+    components:
+      - {kind: function, name: parseAmount, file: src/lib/parse.ts}
+    edges:
+      - {from: {name: readAmount}, to: {name: parseAmount}}
+  metamorphic_gaps:
+    MR-4: Imports are not used to resolve calls; with a copy of the tree in another directory the call goes to the copy's parseAmount.
+
+- id: typescript/calls/constructor-injected-field
+  intent: this.repo.find() on a constructor parameter property reaches the injected type's method.
+  constructs: [required_parameter, accessibility_modifier, member_expression, DIM-CALL-6]
+  status: pass
+  files:
+    src/user-repo.ts: |
+      export class UserRepo {
+        find(id: string): string { return id; }
+      }
+    src/user-service.ts: |
+      import { UserRepo } from "./user-repo";
+      export class UserService {
+        constructor(private repo: UserRepo) {}
+        load(id: string): string {
+          return this.repo.find(id);
+        }
+      }
+  expect:
+    absent:
+      - {name: repo}
+    edges:
+      - {from: {name: load}, to: {name: find, parent: UserRepo}}
+  metamorphic_gaps:
+    MR-4: With a second UserRepo in another directory the field type is treated as ambiguous and the edge is dropped, although the import names the right one.
+
+- id: typescript/calls/typed-field
+  intent: A call on a field declared with a class type reaches that class's method.
+  constructs: [public_field_definition, type_annotation, DIM-CALL-6]
+  status: pass
+  files:
+    src/audit.ts: |
+      export class AuditLog {
+        record(event: string): void {}
+      }
+      export class Payments {
+        private log: AuditLog = new AuditLog();
+        pay(): void {
+          this.log.record("paid");
+        }
+      }
+  expect:
+    edges:
+      - {from: {name: pay}, to: {name: record, parent: AuditLog}}
+    open_callers:
+      - {name: Payments}
+      - {name: log}
+
+- id: typescript/calls/typed-parameter
+  intent: A call on a parameter typed with a class reaches that class's method, not a same-named method elsewhere.
+  constructs: [required_parameter, type_annotation, DIM-CALL-6]
+  status: known_gap
+  gap: A call on a class-typed parameter produces no edge.
+  files:
+    src/mailer.ts: |
+      export class Mailer {
+        send(to: string): void {}
+      }
+      export class SmsGateway {
+        send(to: string): void {}
+      }
+      export function notify(mailer: Mailer): void {
+        mailer.send("ops");
+      }
+  expect:
+    absent:
+      - {name: mailer}
+    edges:
+      - {from: {name: notify}, to: {name: send, parent: Mailer}}
+    no_edges:
+      - {from: {name: notify}, to: {name: send, parent: SmsGateway}}
+  current:
+    edges: []
+
+- id: typescript/calls/local-new-instance
+  intent: A call on a local created with new reaches the method of the constructed class, and the local is not a component.
+  constructs: [new_expression, lexical_declaration, DIM-CALL-6, DIM-K-4]
+  status: known_gap
+  gap: The method edge is right, but the function-local const cache becomes a top-level constant.
+  files:
+    src/cache.ts: |
+      export class LruCache {
+        get(key: string): string { return key; }
+      }
+      export function lookup(key: string): string {
+        const cache = new LruCache();
+        return cache.get(key);
+      }
+  expect:
+    absent:
+      - {name: cache}
+    edges:
+      - {from: {name: lookup}, to: {name: get, parent: LruCache}}
+    open_callers:
+      - {name: lookup}
+  current:
+    components:
+      - {kind: constant, name: cache, parent: null, line: 5}
+    edges:
+      - {from: {name: lookup}, to: {name: get, parent: LruCache}}
+    open_callers:
+      - {name: lookup}
+
+- id: typescript/calls/new-expression
+  intent: new Ledger() links the caller to the constructed class.
+  constructs: [new_expression, DIM-CALL-7]
+  status: known_gap
+  gap: A new expression produces no edge to the constructed class.
+  files:
+    src/books.ts: |
+      export class Ledger {
+        constructor(name: string) {}
+      }
+      export function openBook(): Ledger {
+        return new Ledger("main");
+      }
+  expect:
+    edges:
+      - {from: {name: openBook}, to: {kind: class, name: Ledger}}
+  current:
+    edges: []
+
+- id: typescript/calls/from-constructor-and-accessor
+  intent: Calls inside a constructor and a getter are attributed to them.
+  constructs: [method_definition, call_expression, DIM-CALL-8]
+  status: pass
+  files:
+    src/session.ts: |
+      export function loadToken(): string { return "t"; }
+      export function isExpired(token: string): boolean { return false; }
+      export class Session {
+        token: string;
+        constructor() {
+          this.token = loadToken();
+        }
+        get expired(): boolean {
+          return isExpired(this.token);
+        }
+      }
+  expect:
+    edges:
+      - {from: {parent: Session, line: 5}, to: {name: loadToken}}
+      - {from: {name: expired, parent: Session}, to: {name: isExpired}}
+
+- id: typescript/calls/from-field-initializer
+  intent: A class field is a member of its class, and a call in its initializer is attributed to it.
+  constructs: [public_field_definition, DIM-CALL-8]
+  status: known_gap
+  gap: Class fields are not extracted, so the call in the field initializer has no edge.
+  files:
+    src/clock.ts: |
+      export function startTime(): number { return 0; }
+      export class Stopwatch {
+        started = startTime();
+      }
+  expect:
+    components:
+      - {kind: variable, name: started, parent: Stopwatch, line: 3}
+    edges:
+      - {from: {name: started}, to: {name: startTime}}
+  current:
+    absent:
+      - {name: started}
+    edges: []
+
+- id: typescript/calls/decorator-call
+  intent: A decorator factory call links the decorated method to the decorator function.
+  constructs: [decorator, DIM-CALL-8]
+  status: known_gap
+  gap: A decorator call produces no edge.
+  files:
+    src/routes.ts: |
+      export function Route(path: string): MethodDecorator {
+        return (target: object) => {};
+      }
+      export class OrdersController {
+        @Route("/orders")
+        list(): string[] { return []; }
+      }
+  expect:
+    edges:
+      - {from: {name: list}, to: {name: Route}}
+  current:
+    edges: []
+
+- id: typescript/calls/inline-callback
+  intent: Calls in inline callbacks passed to map and then are attributed to the enclosing function, and the callbacks are not named after a local or a parameter.
+  constructs: [arrow_function, function_expression, DIM-CALL-9]
+  status: known_gap
+  gap: The map callback becomes two functions named after the local cents and the parameter v, which take the call; the call inside the function expression is lost.
+  files:
+    src/prices.ts: |
+      export function toCents(value: number): number { return value * 100; }
+      export function logPrices(values: number[]): void {}
+      export function convertAll(values: number[]): Promise<void> {
+        const cents = values.map(v => toCents(v));
+        return Promise.resolve(cents).then(function (result) {
+          logPrices(result);
+        });
+      }
+  expect:
+    absent:
+      - {name: cents}
+      - {name: v}
+      - {name: result}
+    edges:
+      - {from: {name: convertAll}, to: {name: toCents}}
+      - {from: {name: convertAll}, to: {name: logPrices}}
+  current:
+    components:
+      - {kind: function, name: cents, parent: null, line: 4}
+      - {kind: function, name: v, parent: null, line: 4}
+    edges:
+      - {from: {name: cents}, to: {name: toCents}}
+      - {from: {name: v}, to: {name: toCents}}
+
+- id: typescript/calls/nested-function-call
+  intent: A call inside a nested function is attributed to the nested function, and the outer call to the nested function is an edge.
+  constructs: [function_declaration, DIM-CALL-9]
+  status: pass
+  files:
+    src/tree.ts: |
+      export function visitNode(name: string): void {}
+      export function walkTree(names: string[]): void {
+        function step(name: string): void {
+          visitNode(name);
+        }
+        names.forEach(step);
+        step("root");
+      }
+  expect:
+    edges:
+      - {from: {name: step}, to: {name: visitNode}}
+      - {from: {name: walkTree}, to: {name: step}}
+    no_edges:
+      - {from: {name: walkTree}, to: {name: visitNode}}
+
+- id: typescript/calls/chained-calls
+  intent: Chained calls on a builder returned by an annotated function reach each builder method.
+  constructs: [call_expression, member_expression, DIM-CALL-11]
+  status: known_gap
+  gap: Only the first call in the chain gets an edge; where, limit and build on the returned QueryBuilder are lost.
+  files:
+    src/query.ts: |
+      export class QueryBuilder {
+        where(clause: string): QueryBuilder { return this; }
+        limit(count: number): QueryBuilder { return this; }
+        build(): string { return ""; }
+      }
+      export function query(): QueryBuilder { return new QueryBuilder(); }
+      export function activeUsers(): string {
+        return query().where("active").limit(10).build();
+      }
+  expect:
+    edges:
+      - {from: {name: activeUsers}, to: {name: query}}
+      - {from: {name: activeUsers}, to: {name: where}}
+      - {from: {name: activeUsers}, to: {name: limit}}
+      - {from: {name: activeUsers}, to: {name: build}}
+    open_callers:
+      - {name: query}
+  current:
+    edges:
+      - {from: {name: activeUsers}, to: {name: query}}
+    open_callers:
+      - {name: query}
+
+- id: typescript/calls/shadowed-by-local
+  intent: A call to a parameter or local that shadows a top-level function produces no edge to the top-level function.
+  constructs: [lexical_declaration, required_parameter, DIM-CALL-12]
+  status: known_gap
+  gap: Both shadowed calls link to the top-level validate, and the local arrow becomes a second top-level validate.
+  files:
+    src/validate.ts: |
+      export function validate(value: string): boolean { return true; }
+      export function checkWith(validate: (value: string) => boolean): boolean {
+        return validate("x");
+      }
+      export function checkLocal(): boolean {
+        const validate = (value: string) => value.length > 0;
+        return validate("y");
+      }
+  expect:
+    components:
+      - {kind: function, name: validate, parent: null, line: 1}
+    no_edges:
+      - {from: {name: checkWith}, to: {name: validate, line: 1}}
+      - {from: {name: checkLocal}, to: {name: validate, line: 1}}
+  current:
+    components:
+      - {kind: function, name: validate, parent: null, line: 1}
+      - {kind: function, name: validate, parent: null, line: 6}
+    edges:
+      - {from: {name: checkWith}, to: {name: validate, line: 1}}
+      - {from: {name: checkLocal}, to: {name: validate, line: 1}}
+
+- id: typescript/calls/shadowed-by-import
+  intent: A call to an imported name reaches the imported function, not a same-named function in another file.
+  constructs: [import_specifier, DIM-CALL-12]
+  status: known_gap
+  gap: The call resolves to render in a/format.ts, although the file imports it from b/format.ts.
+  files:
+    src/a/format.ts: |
+      export function render(value: string): string { return value; }
+    src/b/format.ts: |
+      export function render(value: string): string { return value + "!"; }
+    src/view.ts: |
+      import { render } from "./b/format";
+      export function show(value: string): string {
+        return render(value);
+      }
+  expect:
+    edges:
+      - {from: {name: show}, to: {name: render, file: src/b/format.ts}}
+    no_edges:
+      - {from: {name: show}, to: {name: render, file: src/a/format.ts}}
+  current:
+    edges:
+      - {from: {name: show}, to: {name: render, file: src/a/format.ts}}
+  metamorphic_gaps:
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-4: Imports are not used to resolve calls; with a copy of the tree in another directory the call goes to the copy's a/format.ts render.
+    MR-8b: Resolution depends on component order; after refreshing a/format.ts the call resolves to b/format.ts, unlike a full index.
+
+- id: typescript/calls/external-same-name
+  intent: Calls to an imported library function and a global that share a name with repo functions produce no edge.
+  constructs: [import_statement, call_expression, DIM-CALL-13]
+  status: known_gap
+  gap: readFile imported from fs links to the repo's readFile, from the function and from a parentless anonymous callback.
+  files:
+    src/files.ts: |
+      export function readFile(path: string): string { return path; }
+      export function parse(text: string): object { return {}; }
+    src/loader.ts: |
+      import { readFile } from "fs";
+      export function loadConfig(path: string): object {
+        readFile(path, () => {});
+        return JSON.parse("{}");
+      }
+  expect:
+    no_edges:
+      - {from: {}, to: {name: readFile}}
+      - {from: {}, to: {name: parse}}
+  current:
+    edges:
+      - {from: {name: loadConfig}, to: {name: readFile}}
+      - {from: {name: anonymous}, to: {name: readFile}}
+  metamorphic_gaps:
+    MR-4: With a copy of the tree in another directory the wrong readFile edges go to the copy's readFile.
+
+- id: typescript/calls/unexported-function
+  intent: A call resolves to the module's own function, not to an unexported same-named function in another module.
+  constructs: [function_declaration, export_statement, DIM-CALL-14]
+  status: pass
+  files:
+    src/internal.ts: |
+      function computeHash(value: string): string { return value; }
+      export function publicHash(value: string): string {
+        return computeHash(value);
+      }
+    src/consumer.ts: |
+      import { publicHash } from "./internal";
+      function computeHash(value: string): string { return "local"; }
+      export function digest(value: string): string {
+        return computeHash(value) + publicHash(value);
+      }
+  expect:
+    edges:
+      - {from: {name: publicHash}, to: {name: computeHash, file: src/internal.ts}}
+      - {from: {name: digest}, to: {name: computeHash, file: src/consumer.ts}}
+      - {from: {name: digest}, to: {name: publicHash}}
+    no_edges:
+      - {from: {name: digest}, to: {name: computeHash, file: src/internal.ts}}
+  metamorphic_gaps:
+    MR-4: Imports are not used to resolve calls; with a copy of the tree in another directory digest links to the copy's publicHash.
+
+- id: typescript/calls/private-method
+  intent: A call to a private method of the same class reaches it, and a same-named private method in another class gets no edge.
+  constructs: [accessibility_modifier, DIM-CALL-14]
+  status: known_gap
+  gap: this.parse() to a private method produces no edge.
+  files:
+    src/workers.ts: |
+      export class Importer {
+        private parse(): void {}
+        start(): void {
+          this.parse();
+        }
+      }
+      export class Exporter {
+        private parse(): void {}
+      }
+  expect:
+    edges:
+      - {from: {name: start}, to: {name: parse, parent: Importer}}
+    no_edges:
+      - {from: {name: start}, to: {name: parse, parent: Exporter}}
+  current:
+    edges: []
+
+- id: typescript/calls/mutual-recursion
+  intent: Mutually recursive functions link to each other, and a self-recursive function adds no edge to another function.
+  constructs: [call_expression, DIM-CALL-15]
+  status: pass
+  files:
+    src/parity.ts: |
+      export function isEven(n: number): boolean {
+        return n === 0 ? true : isOdd(n - 1);
+      }
+      export function isOdd(n: number): boolean {
+        return n === 0 ? false : isEven(n - 1);
+      }
+      export function factorial(n: number): number {
+        return n <= 1 ? 1 : n * factorial(n - 1);
+      }
+  expect:
+    edges:
+      - {from: {name: isEven}, to: {name: isOdd}}
+      - {from: {name: isOdd}, to: {name: isEven}}
+  metamorphic_gaps:
+    MR-4: The self-recursive call in factorial links to the same-named factorial in the copied file.
+
+- id: typescript/calls/import-require
+  intent: import m = require('./m') then m.f() reaches f in the required module.
+  constructs: [import_require_clause, import_statement, member_expression, DIM-CALL-5]
+  status: known_gap
+  gap: A call through an import-require alias produces no edge.
+  files:
+    src/strings.ts: |
+      export function squash(text: string): string {
+        return text.replace(/\s+/g, " ");
+      }
+    src/title.ts: |
+      import strings = require("./strings");
+      export function cleanTitle(text: string): string {
+        return strings.squash(text);
+      }
+  expect:
+    edges:
+      - {from: {name: cleanTitle}, to: {name: squash}}
+  current:
+    components:
+      - {kind: function, name: squash}
+      - {kind: function, name: cleanTitle}
+    edges: []

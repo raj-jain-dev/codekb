@@ -1,0 +1,434 @@
+- id: cpp/identity/same-stem-different-directories
+  intent: Two util.cpp files in different directories each define a free function normalize; both stay distinct and each caller reaches the one in its own file.
+  constructs: [function_definition, translation_unit, DIM-ID-1]
+  status: pass
+  files:
+    text/util.cpp: |
+      int normalize(int v) {
+          return v & 0xff;
+      }
+      int text_clean(int v) {
+          return normalize(v);
+      }
+    audio/util.cpp: |
+      int normalize(int v) {
+          return v / 2;
+      }
+      int audio_clean(int v) {
+          return normalize(v);
+      }
+  expect:
+    components:
+      - {kind: function, name: normalize, file: text/util.cpp, line: 1, language: cpp}
+      - {kind: function, name: normalize, file: audio/util.cpp, line: 1, language: cpp}
+      - {kind: function, name: text_clean, line: 4}
+      - {kind: function, name: audio_clean, line: 4}
+    no_edges:
+      - {from: {name: text_clean}, to: {name: normalize, file: audio/util.cpp}}
+      - {from: {name: audio_clean}, to: {name: normalize, file: text/util.cpp}}
+    closed_edges: false
+- id: cpp/identity/same-namespace-two-files
+  intent: Two files that add different functions to the same namespace keep both functions, and a qualified call reaches the right one.
+  constructs: [namespace_definition, qualified_identifier, DIM-ID-1, DIM-ID-8]
+  status: known_gap
+  gap: A qualified call 'store::read_row()' produces no edge.
+  metamorphic_gaps:
+    MR-8c: "Namespaced IDs are not file-scoped, so removing the shadow copies deletes the original file's components with the same IDs."
+  files:
+    store/read.cpp: |
+      namespace store {
+      int read_row(int id) {
+          return id;
+      }
+      }
+    store/write.cpp: |
+      namespace store {
+      int write_row(int id) {
+          return store::read_row(id) + 1;
+      }
+      }
+  expect:
+    components:
+      - {kind: function, name: read_row, file: store/read.cpp, line: 2}
+      - {kind: function, name: write_row, file: store/write.cpp, line: 2}
+    edges:
+      - {from: {name: write_row}, to: {name: read_row}}
+  current:
+    components:
+      - {kind: function, name: read_row, file: store/read.cpp, line: 2}
+      - {kind: function, name: write_row, file: store/write.cpp, line: 2}
+    no_edges:
+      - {from: {name: write_row}, to: {name: read_row}}
+- id: cpp/identity/same-class-two-namespaces
+  intent: A class Order declared in namespaces billing and shipping gives two classes, each with its own method, and calls in each namespace reach their own class.
+  constructs: [namespace_definition, class_specifier, DIM-ID-2]
+  status: known_gap
+  gap: A call on a billing::Order reference is linked to shipping::Order::total instead of billing::Order::total.
+  metamorphic_gaps:
+    MR-8c: "Namespaced IDs are not file-scoped, so removing the shadow copies deletes the original file's components with the same IDs."
+  files:
+    domain/orders.cpp: |
+      namespace billing {
+      class Order {
+      public:
+          int total() { return 1; }
+      };
+      int bill(Order &o) { return o.total(); }
+      }
+      namespace shipping {
+      class Order {
+      public:
+          int total() { return 2; }
+      };
+      }
+  expect:
+    components:
+      - {kind: class, name: Order, file: domain/orders.cpp, line: 2, end_line: 5}
+      - {kind: class, name: Order, file: domain/orders.cpp, line: 9, end_line: 12}
+      - {kind: method, name: total, parent: Order, line: 4}
+      - {kind: method, name: total, parent: Order, line: 11}
+      - {kind: function, name: bill, line: 6}
+    edges:
+      - {from: {name: bill}, to: {name: total, line: 4}}
+    no_edges:
+      - {from: {name: bill}, to: {name: total, line: 11}}
+  current:
+    edges:
+      - {from: {name: bill}, to: {name: total, line: 11}}
+- id: cpp/identity/same-function-two-namespaces
+  intent: A function helper declared in namespaces alpha and beta gives two functions, and qualified calls reach each one.
+  constructs: [namespace_definition, qualified_identifier, DIM-ID-2, DIM-CALL-4]
+  status: known_gap
+  gap: Qualified calls 'alpha::helper()' and 'beta::helper()' produce no edge.
+  metamorphic_gaps:
+    MR-8c: "Namespaced IDs are not file-scoped, so removing the shadow copies deletes the original file's components with the same IDs."
+  files:
+    lib/helpers.cpp: |
+      namespace alpha {
+      int helper() { return 1; }
+      }
+      namespace beta {
+      int helper() { return 2; }
+      }
+      int both() {
+          return alpha::helper() + beta::helper();
+      }
+  expect:
+    components:
+      - {kind: function, name: helper, line: 2}
+      - {kind: function, name: helper, line: 5}
+      - {kind: function, name: both, line: 7}
+    edges:
+      - {from: {name: both}, to: {name: helper, line: 2}}
+      - {from: {name: both}, to: {name: helper, line: 5}}
+  current:
+    components:
+      - {kind: function, name: helper, line: 2}
+      - {kind: function, name: helper, line: 5}
+    no_edges:
+      - {from: {name: both}, to: {name: helper}}
+- id: cpp/identity/same-method-two-classes-one-file
+  intent: Two classes in one file each define flush; each method stays distinct under its own class.
+  constructs: [class_specifier, function_definition, DIM-ID-3]
+  status: pass
+  e2e: true
+  files:
+    io/CppWriters.cpp: |
+      class CppFileWriter {
+      public:
+          void cppFlush() {}
+      };
+      class CppNetWriter {
+      public:
+          void cppFlush() {}
+      };
+  expect:
+    components:
+      - {kind: class, name: CppFileWriter, parent: null, line: 1, end_line: 4, language: cpp}
+      - {kind: class, name: CppNetWriter, parent: null, line: 5, end_line: 8, language: cpp}
+      - {kind: method, name: cppFlush, parent: CppFileWriter, line: 3}
+      - {kind: method, name: cppFlush, parent: CppNetWriter, line: 7}
+- id: cpp/identity/overload-arity
+  intent: Overloads that differ by arity stay distinct, and each call reaches its own overload.
+  constructs: [function_definition, parameter_list, DIM-ID-4]
+  status: known_gap
+  gap: Both calls resolve by name to the first overload, so the two-argument overload gets no edge.
+  files:
+    svc/orders.cpp: |
+      class OrderService {
+      public:
+          void save(int id) {}
+          void save(int id, bool force) {}
+          void run(int id) {
+              save(id);
+              save(id, true);
+          }
+      };
+  expect:
+    components:
+      - {kind: method, name: save, parent: OrderService, line: 3}
+      - {kind: method, name: save, parent: OrderService, line: 4}
+      - {kind: method, name: run, parent: OrderService, line: 5}
+    edges:
+      - {from: {name: run}, to: {name: save, line: 3}}
+      - {from: {name: run}, to: {name: save, line: 4}}
+  current:
+    components:
+      - {kind: method, name: save, parent: OrderService, line: 3}
+      - {kind: method, name: save, parent: OrderService, line: 4}
+    edges:
+      - {from: {name: run}, to: {name: save, line: 3}}
+- id: cpp/identity/overload-parameter-type
+  intent: Free-function overloads that differ only by parameter type stay distinct.
+  constructs: [function_definition, parameter_declaration, DIM-ID-4]
+  status: pass
+  files:
+    fmt/format.cpp: |
+      #include <string>
+      std::string format(int v) { return "i"; }
+      std::string format(double v) { return "d"; }
+      std::string format(const std::string &v) { return v; }
+  expect:
+    components:
+      - {kind: function, name: format, line: 2}
+      - {kind: function, name: format, line: 3}
+      - {kind: function, name: format, line: 4}
+- id: cpp/identity/overload-template-parameter
+  intent: A function template and a plain overload of the same name stay distinct.
+  constructs: [template_declaration, function_definition, DIM-ID-4]
+  status: pass
+  files:
+    core/hash.cpp: |
+      template <typename T>
+      unsigned hash_of(const T &v) { return sizeof(v); }
+      unsigned hash_of(const char *s) { return s[0]; }
+  expect:
+    components:
+      - {kind: function, name: hash_of, line: 2}
+      - {kind: function, name: hash_of, line: 3}
+- id: cpp/identity/same-name-nested-depths
+  intent: A method id at class level and inside a nested class stays distinct, each under its own class.
+  constructs: [class_specifier, field_declaration_list, DIM-ID-5]
+  status: known_gap
+  gap: A class declared inside a class body is skipped, so the nested class and its members are lost.
+  files:
+    model/tree.cpp: |
+      class Tree {
+      public:
+          int id() { return 1; }
+          class Node {
+          public:
+              int id() { return 2; }
+          };
+      };
+  expect:
+    components:
+      - {kind: class, name: Tree, parent: null, line: 1, end_line: 8}
+      - {kind: class, name: Node, parent: Tree, line: 4, end_line: 7}
+      - {kind: method, name: id, parent: Tree, line: 3}
+      - {kind: method, name: id, parent: Node, line: 6}
+  current:
+    components:
+      - {kind: class, name: Tree, parent: null, line: 1, end_line: 8}
+      - {kind: method, name: id, parent: Tree, line: 3}
+    absent:
+      - {name: Node}
+      - {name: id, line: 6}
+- id: cpp/identity/same-name-nested-namespaces
+  intent: A function load in namespace app and in nested namespace app::detail stays distinct, and the unqualified call inside detail reaches detail's load.
+  constructs: [namespace_definition, nested_namespace_specifier, DIM-ID-5]
+  status: known_gap
+  gap: An unqualified call inside app::detail resolves to app::load instead of the innermost app::detail::load.
+  metamorphic_gaps:
+    MR-8c: Removing the copies in a refresh evicts components the remaining file still defines, because their IDs are not file-qualified.
+    MR-4: Adding copies of the files in another directory retargets or drops calls; resolution ignores scope and imports.
+  files:
+    app/loader.cpp: |
+      namespace app {
+      int load() { return 1; }
+      namespace detail {
+      int load() { return 2; }
+      int reload() { return load(); }
+      }
+      }
+  expect:
+    components:
+      - {kind: function, name: load, line: 2}
+      - {kind: function, name: load, line: 4}
+      - {kind: function, name: reload, line: 5}
+    edges:
+      - {from: {name: reload}, to: {name: load, line: 4}}
+  current:
+    edges:
+      - {from: {name: reload}, to: {name: load, line: 2}}
+- id: cpp/identity/several-lambdas-one-scope
+  intent: Two lambdas in one function do not become separate components or collide, and their calls are attributed to the enclosing function.
+  constructs: [lambda_expression, DIM-ID-6, DIM-CALL-9]
+  status: pass
+  files:
+    ui/handlers.cpp: |
+      int on_save() { return 1; }
+      int on_close() { return 2; }
+      int wire() {
+          auto a = [] { return on_save(); };
+          auto b = [] { return on_close(); };
+          return a() + b();
+      }
+  expect:
+    components:
+      - {kind: function, name: on_save, line: 1}
+      - {kind: function, name: on_close, line: 2}
+      - {kind: function, name: wire, line: 3, end_line: 7}
+    absent:
+      - {name: a}
+      - {name: b}
+    edges:
+      - {from: {name: wire}, to: {name: on_save}}
+      - {from: {name: wire}, to: {name: on_close}}
+- id: cpp/identity/out-of-line-definition
+  intent: A method declared in a header class and defined out of line in a .cpp is one method of that class, and a call to it reaches it.
+  constructs: [qualified_identifier, function_definition, field_declaration, DIM-ID-8]
+  status: known_gap
+  gap: The in-class declarations and the out-of-line definitions become separate methods, and the definitions' parent Service is not the class component.
+  files:
+    svc/service.hpp: |
+      class Service {
+      public:
+          void save();
+          void flush();
+      };
+    svc/service.cpp: |
+      #include "service.hpp"
+      void Service::save() {
+          flush();
+      }
+      void Service::flush() {}
+  expect:
+    components:
+      - {kind: class, name: Service, file: svc/service.hpp, line: 1}
+      - {kind: method, name: save, parent: Service, file: svc/service.cpp, line: 2}
+      - {kind: method, name: flush, parent: Service, file: svc/service.cpp, line: 5}
+    edges:
+      - {from: {name: save}, to: {name: flush}}
+  current:
+    components:
+      - {kind: class, name: Service, file: svc/service.hpp, line: 1}
+      - {kind: method, name: save, parent: Service, file: svc/service.hpp, line: 3}
+      - {kind: method, name: flush, parent: Service, file: svc/service.hpp, line: 4}
+      - {kind: method, name: save, parent: Service, file: svc/service.cpp, line: 2}
+      - {kind: method, name: flush, parent: Service, file: svc/service.cpp, line: 5}
+    edges:
+      - {from: {name: save, file: svc/service.cpp}, to: {name: flush, file: svc/service.cpp}}
+    invariants_violated: [INV-3]
+- id: cpp/identity/reopened-namespace-one-file
+  intent: A namespace opened twice in one file keeps the functions from both blocks.
+  constructs: [namespace_definition, DIM-ID-8]
+  status: pass
+  metamorphic_gaps:
+    MR-8c: Removing the copies in a refresh evicts components the remaining file still defines, because their IDs are not file-qualified.
+  files:
+    net/codec.cpp: |
+      namespace net {
+      int encode(int v) { return v + 1; }
+      }
+      namespace net {
+      int decode(int v) { return encode(v) - 1; }
+      }
+  expect:
+    components:
+      - {kind: function, name: encode, line: 2}
+      - {kind: function, name: decode, line: 5}
+    edges:
+      - {from: {name: decode}, to: {name: encode}}
+- id: cpp/identity/preproc-alternative-definitions
+  intent: Alternative definitions of a method under '#ifdef' and '#else' are both kept as distinct components.
+  constructs: [preproc_ifdef, preproc_else, function_definition, DIM-ID-9]
+  status: known_gap
+  gap: The '#else' definition shares the '#ifdef' definition's ID and is silently dropped.
+  files:
+    plat/timer.cpp: |
+      #ifdef _WIN32
+      long now_ms() { return 1; }
+      #else
+      long now_ms() { return 2; }
+      #endif
+  expect:
+    components:
+      - {kind: function, name: now_ms, line: 2}
+      - {kind: function, name: now_ms, line: 4}
+  current:
+    components:
+      - {kind: function, name: now_ms, line: 2}
+    absent:
+      - {name: now_ms, line: 4}
+- id: cpp/identity/prototype-and-definition-one-file
+  intent: A free function declared then defined in one file is a single component at the definition.
+  constructs: [declaration, function_definition, DIM-ID-9]
+  status: pass
+  files:
+    core/clock.cpp: |
+      int ticks(int scale);
+      int ticks(int scale) {
+          return scale * 2;
+      }
+  expect:
+    components:
+      - {kind: function, name: ticks, line: 2, end_line: 4}
+- id: cpp/identity/stable-ids-across-runs
+  intent: A namespace with a class, members and a free function gives the same IDs and edges on every run.
+  constructs: [namespace_definition, class_specifier, function_definition, DIM-ID-10]
+  status: pass
+  metamorphic_gaps:
+    MR-8c: "Namespaced IDs are not file-scoped, so removing the shadow copies deletes the original file's components with the same IDs."
+  files:
+    billing/CppLedger.cpp: |
+      namespace cppbilling {
+      class CppLedger {
+      public:
+          int cppBalance() { return cppRate(); }
+          int cppRate() { return 3; }
+      };
+      int cppPost(CppLedger &ledger) {
+          return ledger.cppBalance();
+      }
+      }
+  expect:
+    components:
+      - {kind: class, name: CppLedger, line: 2, end_line: 6, language: cpp}
+      - {kind: method, name: cppBalance, parent: CppLedger, line: 4}
+      - {kind: method, name: cppRate, parent: CppLedger, line: 5}
+      - {kind: function, name: cppPost, line: 7}
+    edges:
+      - {from: {name: cppBalance}, to: {name: cppRate}}
+      - {from: {name: cppPost}, to: {name: cppBalance}}
+- id: cpp/identity/preproc-if-elif-alternatives
+  intent: Alternative class definitions under '#if' and '#elif' are both kept as distinct components.
+  constructs: [preproc_if, preproc_elif, class_specifier, DIM-ID-9]
+  status: known_gap
+  gap: The '#elif' class shares the '#if' class's ID and is silently dropped with its method.
+  files:
+    plat/lock.hpp: |
+      #if defined(USE_SPIN)
+      class Lock {
+      public:
+          void acquire() {}
+      };
+      #elif defined(USE_MUTEX)
+      class Lock {
+      public:
+          void acquire() {}
+      };
+      #endif
+  expect:
+    components:
+      - {kind: class, name: Lock, line: 2, end_line: 5}
+      - {kind: class, name: Lock, line: 7, end_line: 10}
+      - {kind: method, name: acquire, line: 4}
+      - {kind: method, name: acquire, line: 9}
+  current:
+    components:
+      - {kind: class, name: Lock, line: 2, end_line: 5}
+      - {kind: method, name: acquire, line: 4}
+    absent:
+      - {name: Lock, line: 7}
+      - {name: acquire, line: 9}

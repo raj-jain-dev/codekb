@@ -1,0 +1,341 @@
+- id: go/kinds/struct-and-interface
+  intent: type X struct is a class and type Y interface is an interface.
+  constructs: [type_declaration, type_spec, struct_type, interface_type, DIM-K-5, DIM-K-1]
+  status: known_gap
+  gap: "type X struct and type Y interface are stored as constant because the name type_identifier is matched first as an alias."
+  files:
+    shapes/shapes.go: |
+      package shapes
+
+      type Square struct {
+      	Side float64
+      }
+
+      type Shape interface {
+      	Area() float64
+      }
+  expect:
+    components:
+      - {kind: class, name: Square, line: 3}
+      - {kind: interface, name: Shape, line: 7}
+  current:
+    components:
+      - {kind: constant, name: Square, parent: null, line: 3}
+      - {kind: constant, name: Shape, parent: null, line: 7}
+
+- id: go/kinds/interface-method-elems
+  intent: Methods listed in an interface (method_elem) are methods of that interface.
+  constructs: [method_elem, interface_type, DIM-K-2]
+  status: known_gap
+  gap: "Interface method elements (method_elem) are not extracted."
+  files:
+    storage/store.go: |
+      package storage
+
+      type Store interface {
+      	Get(key string) (string, error)
+      	Put(key, value string) error
+      }
+  expect:
+    components:
+      - {name: Store, line: 3}
+      - {kind: method, name: Get, parent: Store, line: 4}
+      - {kind: method, name: Put, parent: Store, line: 5}
+  current:
+    components:
+      - {kind: constant, name: Store, parent: null, line: 3}
+
+- id: go/kinds/defined-type-and-alias
+  intent: A defined type and a type alias are types (class, as other parsers model aliases), not constants.
+  constructs: [type_spec, type_alias, DIM-K-1, DIM-K-5]
+  status: known_gap
+  gap: "Defined types are stored as constant, and a type alias (type_alias node) is not extracted at all."
+  files:
+    units/units.go: |
+      package units
+
+      type Celsius float64
+
+      type Label = string
+
+      type Handler func(string) error
+  expect:
+    components:
+      - {kind: class, name: Celsius, line: 3}
+      - {kind: class, name: Label, line: 5}
+      - {kind: class, name: Handler, line: 7}
+  current:
+    components:
+      - {kind: constant, name: Celsius, parent: null, line: 3}
+      - {kind: constant, name: Handler, parent: null, line: 7}
+
+- id: go/kinds/const-iota-block
+  intent: Each name in a const block, including iota and multi-name specs, is a constant.
+  constructs: [const_declaration, const_spec, iota, DIM-K-1, DIM-K-6]
+  status: known_gap
+  gap: "A const spec with several names keeps only the first name."
+  files:
+    status/status.go: |
+      package status
+
+      const (
+      	Pending = iota
+      	Active
+      	Closed
+      )
+
+      const MinAge, MaxAge = 18, 99
+  expect:
+    components:
+      - {kind: constant, name: Pending, line: 4}
+      - {kind: constant, name: Active, line: 5}
+      - {kind: constant, name: Closed, line: 6}
+      - {kind: constant, name: MinAge, line: 9}
+      - {kind: constant, name: MaxAge, line: 9}
+  current:
+    components:
+      - {kind: constant, name: Pending, parent: null, line: 4}
+      - {kind: constant, name: Active, parent: null, line: 5}
+      - {kind: constant, name: Closed, parent: null, line: 6}
+      - {kind: constant, name: MinAge, parent: null, line: 9}
+
+- id: go/kinds/package-vars
+  intent: Package-level var declarations, single, grouped and multi-name, are variables.
+  constructs: [var_declaration, var_spec, var_spec_list, DIM-K-1, DIM-K-6]
+  status: known_gap
+  gap: "A grouped var block (var_spec_list) is skipped and a var spec with several names keeps only the first."
+  files:
+    settings/settings.go: |
+      package settings
+
+      var Timeout = 30
+
+      var (
+      	Retries  int
+      	Endpoint string
+      )
+
+      var Width, Height = 640, 480
+  expect:
+    components:
+      - {kind: variable, name: Timeout, line: 3}
+      - {kind: variable, name: Retries, line: 6}
+      - {kind: variable, name: Endpoint, line: 7}
+      - {kind: variable, name: Width, line: 10}
+      - {kind: variable, name: Height, line: 10}
+  current:
+    components:
+      - {kind: variable, name: Timeout, parent: null, line: 3}
+      - {kind: variable, name: Width, parent: null, line: 10}
+
+- id: go/kinds/function-locals-not-components
+  intent: Function-local var, short var declarations, range variables and parameters are not components.
+  constructs: [short_var_declaration, var_declaration, range_clause, parameter_declaration, DIM-K-4]
+  status: known_gap
+  gap: "Function-local var declarations become package-level variables, and two functions' locals named total overwrite each other."
+  files:
+    calc/sum.go: |
+      package calc
+
+      func Sum(values []int, scale int) int {
+      	var total int
+      	count := 0
+      	for index, value := range values {
+      		total += value * scale
+      		count = index
+      	}
+      	left, right := total, count
+      	return left + right
+      }
+
+      func Average(values []int) int {
+      	var total int
+      	for _, v := range values {
+      		total += v
+      	}
+      	return total / len(values)
+      }
+  expect:
+    components:
+      - {kind: function, name: Sum}
+      - {kind: function, name: Average}
+    absent:
+      - {name: total}
+      - {name: count}
+      - {name: index}
+      - {name: value}
+      - {name: left}
+      - {name: right}
+      - {name: values}
+      - {name: scale}
+      - {name: v}
+  current:
+    components:
+      - {kind: function, name: Sum, parent: null, line: 3}
+      - {kind: variable, name: total, parent: null, line: 15}
+      - {kind: function, name: Average, parent: null, line: 14}
+    invariants_violated: [INV-1]
+
+- id: go/kinds/function-local-const-and-type
+  intent: Const and type declarations inside a function body are local and do not become package components.
+  constructs: [const_declaration, type_declaration, block, DIM-K-2, DIM-K-4]
+  status: known_gap
+  gap: "Function-local const and type declarations become package-level components."
+  files:
+    retry/retry.go: |
+      package retry
+
+      func Attempts() int {
+      	const limit = 3
+      	type attempt struct {
+      		n int
+      	}
+      	a := attempt{n: limit}
+      	return a.n
+      }
+  expect:
+    components:
+      - {kind: function, name: Attempts}
+    absent:
+      - {name: limit}
+      - {name: attempt}
+  current:
+    components:
+      - {kind: function, name: Attempts, parent: null, line: 3}
+      - {kind: constant, name: limit, parent: null, line: 4}
+      - {kind: constant, name: attempt, parent: null, line: 5}
+
+- id: go/kinds/declarations-in-conditionals
+  intent: Variables declared inside if and switch statements are locals, not components.
+  constructs: [if_statement, expression_switch_statement, short_var_declaration, DIM-K-3, DIM-K-4]
+  status: known_gap
+  gap: "var declarations inside if and switch blocks become package-level variables."
+  files:
+    route/route.go: |
+      package route
+
+      func Pick(code int) string {
+      	if prefix := "x"; code > 0 {
+      		var suffix = "y"
+      		return prefix + suffix
+      	}
+      	switch label := "z"; code {
+      	case 1:
+      		var detail = label
+      		return detail
+      	}
+      	return ""
+      }
+  expect:
+    components:
+      - {kind: function, name: Pick}
+    absent:
+      - {name: prefix}
+      - {name: suffix}
+      - {name: label}
+      - {name: detail}
+  current:
+    components:
+      - {kind: function, name: Pick, parent: null, line: 3}
+      - {kind: variable, name: suffix, parent: null, line: 5}
+      - {kind: variable, name: detail, parent: null, line: 10}
+
+- id: go/kinds/generic-type-and-func
+  intent: Generic declarations take their name from the name field, not a type parameter.
+  constructs: [type_parameter_list, type_parameter_declaration, function_declaration, type_spec, DIM-K-6]
+  status: known_gap
+  gap: "A method on a generic receiver (s *Stack[T]) is dropped because the receiver type is a generic_type."
+  files:
+    collections/stack.go: |
+      package collections
+
+      type Stack[T any] struct {
+      	items []T
+      }
+
+      func Map[T any, U any](in []T, f func(T) U) []U {
+      	out := make([]U, 0, len(in))
+      	for _, v := range in {
+      		out = append(out, f(v))
+      	}
+      	return out
+      }
+
+      func (s *Stack[T]) Push(item T) {
+      	s.items = append(s.items, item)
+      }
+  expect:
+    components:
+      - {name: Stack, line: 3}
+      - {kind: function, name: Map, line: 7}
+      - {kind: method, name: Push, parent: Stack, line: 15}
+    absent:
+      - {name: T}
+      - {name: U}
+  current:
+    components:
+      - {kind: constant, name: Stack, parent: null, line: 3}
+      - {kind: function, name: Map, parent: null, line: 7}
+
+- id: go/kinds/method-name-from-name-field
+  intent: A method's name comes from its name field, not from the receiver's name or type.
+  constructs: [method_declaration, field_identifier, DIM-K-6]
+  status: pass
+  files:
+    mail/sender.go: |
+      package mail
+
+      type Sender struct{}
+
+      func (sender *Sender) Deliver(to string) bool {
+      	return to != ""
+      }
+  expect:
+    components:
+      - {kind: method, name: Deliver, line: 5}
+    absent:
+      - {name: sender}
+      - {kind: method, name: Sender}
+
+- id: go/kinds/exported-and-unexported-visibility
+  intent: Exported names are public and unexported names are private.
+  constructs: [function_declaration, DIM-K-5, DIM-CALL-14]
+  status: pass
+  files:
+    access/access.go: |
+      package access
+
+      func Grant() bool {
+      	return check()
+      }
+
+      func check() bool {
+      	return true
+      }
+  expect:
+    components:
+      - {kind: function, name: Grant, attrs: {visibility: public}}
+      - {kind: function, name: check, attrs: {visibility: private}}
+    edges:
+      - {from: {name: Grant}, to: {name: check}}
+
+- id: go/kinds/embedded-struct
+  intent: A struct embedding another struct is a class, and the embedded type is not a component of its own.
+  constructs: [field_declaration, struct_type, DIM-K-2]
+  status: pass
+  files:
+    people/people.go: |
+      package people
+
+      type Person struct {
+      	Name string
+      }
+
+      type Employee struct {
+      	Person
+      	Title string
+      }
+  expect:
+    components:
+      - {name: Person, line: 3, count: 1}
+      - {name: Employee, line: 7}

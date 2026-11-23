@@ -1,0 +1,143 @@
+- id: c/seeds/weak-default-overridden
+  intent: A weak default handler and its strong override in another file stay distinct, and a caller reaches the strong override.
+  constructs: [attribute_specifier, function_definition, DIM-ID-9]
+  status: known_gap
+  gap: A call resolves to the weak default in the same file instead of the strong override in another file.
+  files:
+    hal/hal_tick.c: |
+      __attribute__((weak)) void tick_callback(void) {
+      }
+      void hal_tick(void) {
+          tick_callback();
+      }
+    app/app_tick.c: |
+      static int ticks;
+      void tick_callback(void) {
+          ticks++;
+      }
+  expect:
+    components:
+      - {kind: function, name: tick_callback, file: hal/hal_tick.c, line: 1}
+      - {kind: function, name: tick_callback, file: app/app_tick.c, line: 2}
+      - {kind: function, name: hal_tick, line: 3}
+    edges:
+      - {from: {name: hal_tick}, to: {name: tick_callback, file: app/app_tick.c}}
+    no_edges:
+      - {from: {name: hal_tick}, to: {name: tick_callback, file: hal/hal_tick.c}}
+  current:
+    edges:
+      - {from: {name: hal_tick}, to: {name: tick_callback, file: hal/hal_tick.c}}
+- id: c/seeds/weak-macro-default
+  intent: A default handler marked with a '__weak' macro is named from its declarator, and the strong definition in another file is kept too.
+  constructs: [function_definition, macro_type_specifier, DIM-K-6]
+  status: known_gap
+  gap: A function whose declaration starts with a '__weak' macro is not extracted.
+  files:
+    hal/uart_irq.c: |
+      #define __weak __attribute__((weak))
+      __weak void uart_rx_done(int port) {
+          (void)port;
+      }
+    app/uart_app.c: |
+      void uart_rx_done(int port) {
+          (void)port;
+      }
+  expect:
+    components:
+      - {kind: function, name: uart_rx_done, file: hal/uart_irq.c, line: 2}
+      - {kind: function, name: uart_rx_done, file: app/uart_app.c, line: 1}
+    absent:
+      - {name: __weak}
+  current:
+    components:
+      - {kind: function, name: uart_rx_done, file: app/uart_app.c, line: 1}
+    absent:
+      - {file: hal/uart_irq.c}
+- id: c/seeds/isr-entry-point
+  intent: An interrupt handler that nothing in the repository calls is still extracted, and its call to a driver function reaches that function.
+  constructs: [function_definition, call_expression]
+  status: pass
+  e2e: true
+  files:
+    drv/cc_timer.c: |
+      volatile int cc_timer_ticks;
+      void cc_timer_advance(void) {
+          cc_timer_ticks++;
+      }
+      void CcTIM2_IRQHandler(void) {
+          cc_timer_advance();
+      }
+  expect:
+    components:
+      - {kind: variable, name: cc_timer_ticks, line: 1}
+      - {kind: function, name: cc_timer_advance, line: 2, language: c}
+      - {kind: function, name: CcTIM2_IRQHandler, line: 5, language: c}
+    edges:
+      - {from: {name: CcTIM2_IRQHandler}, to: {name: cc_timer_advance}}
+- id: c/seeds/vector-table-function-pointers
+  intent: Handlers referenced only from a function-pointer table are extracted, and the table itself is one variable.
+  constructs: [declaration, initializer_list, DIM-K-5]
+  status: pass
+  files:
+    boot/vectors.c: |
+      void reset_handler(void) {}
+      void fault_handler(void) {}
+      void (*const vector_table[])(void) = {
+          reset_handler,
+          fault_handler,
+      };
+  expect:
+    components:
+      - {kind: function, name: reset_handler, line: 1}
+      - {kind: function, name: fault_handler, line: 2}
+      - {name: vector_table, line: 3, end_line: 6}
+- id: c/seeds/extern-c-block-in-header
+  intent: Prototypes inside an 'extern "C"' guard in a header are extracted once, and the C definition is what callers reach.
+  constructs: [linkage_specification, declaration, preproc_ifdef]
+  status: pass
+  files:
+    api/codec.h: |
+      #ifdef __cplusplus
+      extern "C" {
+      #endif
+      int codec_encode(int v);
+      #ifdef __cplusplus
+      }
+      #endif
+    api/codec.c: |
+      #include "codec.h"
+      int codec_encode(int v) {
+          return v << 1;
+      }
+      int codec_twice(int v) {
+          return codec_encode(codec_encode(v));
+      }
+  expect:
+    components:
+      - {kind: function, name: codec_encode, file: api/codec.c, line: 2, language: c}
+      - {kind: function, name: codec_twice, file: api/codec.c, line: 5}
+    edges:
+      - {from: {name: codec_twice}, to: {name: codec_encode, file: api/codec.c}}
+    closed_edges: false
+- id: c/seeds/goto-labels-not-components
+  intent: Labels and goto targets inside a function do not become components.
+  constructs: [labeled_statement, goto_statement, statement_identifier, DIM-K-4]
+  status: pass
+  files:
+    io/open.c: |
+      int release(int fd) { return fd; }
+      int open_all(int fd) {
+          if (fd < 0)
+              goto fail;
+          return 0;
+      fail:
+          return release(fd);
+      }
+  expect:
+    components:
+      - {kind: function, name: release, line: 1}
+      - {kind: function, name: open_all, line: 2}
+    absent:
+      - {name: fail}
+    edges:
+      - {from: {name: open_all}, to: {name: release}}

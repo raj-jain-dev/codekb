@@ -1,0 +1,92 @@
+- id: dart/seeds/mixin-with
+  intent: A bare call in a class that mixes in Logging reaches Logging.log, not the same-named method of an earlier class.
+  constructs: [DIM-CALL-2, mixin_declaration, mixins]
+  status: known_gap
+  gap: The bare log() resolves to Other.log, the first same-named method in the file, instead of the mixed-in Logging.log.
+  metamorphic_gaps:
+    MR-4: With a copy of the file under aaa_shadow/, the bare log() resolves to the copy's Other.log.
+  files:
+    lib/logging.dart: |
+      class Other {
+        void log(String message) {}
+      }
+
+      mixin Logging {
+        void log(String message) {}
+      }
+
+      class Service with Logging {
+        void start() {
+          log('start');
+        }
+      }
+  expect:
+    components:
+      - {kind: class, name: Logging}
+      - {kind: method, name: log, parent: Logging}
+    edges:
+      - {from: {name: start}, to: {name: log, parent: Logging}}
+    no_edges:
+      - {from: {name: start}, to: {name: log, parent: Other}}
+  current:
+    edges:
+      - {from: {name: start}, to: {name: log, parent: Other}}
+
+- id: dart/seeds/declaring-constructor
+  intent: A class with a Dart 3.13 declaring constructor is indexed with its method.
+  constructs: [DIM-K-1, class_definition]
+  status: known_gap
+  gap: The grammar cannot parse declaring constructors, so Tile is missing and its paint method is indexed as a top-level function.
+  files:
+    lib/widgets.dart: |
+      class Base {}
+
+      class Tile() extends Base {
+        void paint() {}
+      }
+
+      class Plain {
+        void paint() {}
+      }
+  expect:
+    components:
+      - {kind: class, name: Base}
+      - {kind: class, name: Tile}
+      - {kind: method, name: paint, parent: Tile}
+      - {kind: method, name: paint, parent: Plain}
+  current:
+    components:
+      - {kind: class, name: Base}
+      - {kind: function, name: paint, parent: null, line: 4}
+      - {kind: method, name: paint, parent: Plain}
+    absent:
+      - {name: Tile}
+      - {name: const}
+
+- id: dart/seeds/enum-declaring-constructor
+  intent: An enum with a declaring constructor keeps its values and members.
+  constructs: [DIM-K-5, enum_declaration, enum_constant]
+  status: known_gap
+  gap: An enum written with a declaring constructor (enum Shade(final int code)) is lost with its values and members, although docs/languages.md says this form parses.
+  files:
+    lib/colors.dart: |
+      enum Shade(final int code) {
+        light(1),
+        dark(2);
+
+        bool get isDark => code > 1;
+      }
+  expect:
+    components:
+      - {kind: enum, name: Shade}
+      - {kind: constant, name: light, parent: Shade}
+      - {kind: constant, name: dark, parent: Shade}
+      - {kind: method, name: isDark, parent: Shade, attrs: {accessor_kind: get}}
+    absent:
+      - {name: code}
+  current:
+    absent:
+      - {name: Shade}
+      - {name: light}
+      - {name: dark}
+      - {name: isDark}

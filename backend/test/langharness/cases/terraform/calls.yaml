@@ -1,0 +1,176 @@
+- id: terraform/calls/resource-to-variable
+  intent: A resource attribute referencing var.tf_region produces an edge from the resource to the variable.
+  constructs: [DIM-CALL-1, variable_expr, get_attr]
+  status: pass
+  e2e: true
+  files:
+    main.tf: |
+      variable "tf_region" {
+        type = string
+      }
+
+      resource "aws_s3_bucket" "tf_logs" {
+        bucket = var.tf_region
+      }
+  expect:
+    components:
+      - {kind: variable, name: var.tf_region, line: 1, end_line: 3}
+      - {kind: function, name: aws_s3_bucket.tf_logs, line: 5, end_line: 7}
+    edges:
+      - {from: {name: aws_s3_bucket.tf_logs}, to: {name: var.tf_region}}
+
+- id: terraform/calls/resource-to-local
+  intent: A resource attribute referencing local.bucket_name produces an edge from the resource to that locals entry.
+  constructs: [DIM-CALL-1, attribute, variable_expr]
+  status: pass
+  files:
+    main.tf: |
+      locals {
+        bucket_name = "app-logs"
+      }
+
+      resource "aws_s3_bucket" "logs" {
+        bucket = local.bucket_name
+      }
+  expect:
+    components:
+      - {kind: function, name: local.bucket_name, line: 2, end_line: 2}
+    edges:
+      - {from: {name: aws_s3_bucket.logs}, to: {name: local.bucket_name}}
+
+- id: terraform/calls/resource-to-data-source
+  intent: A qualified reference data.aws_ami.ubuntu.id produces an edge to the data source, not to a same-named managed resource.
+  constructs: [DIM-CALL-4, get_attr]
+  status: pass
+  files:
+    main.tf: |
+      data "aws_ami" "ubuntu" {
+        most_recent = true
+      }
+
+      resource "aws_ami" "ubuntu" {
+        name = "custom"
+      }
+
+      resource "aws_instance" "web" {
+        ami = data.aws_ami.ubuntu.id
+      }
+  expect:
+    components:
+      - {kind: function, name: data.aws_ami.ubuntu}
+      - {kind: function, name: aws_ami.ubuntu}
+    edges:
+      - {from: {name: aws_instance.web}, to: {name: data.aws_ami.ubuntu}}
+    no_edges:
+      - {from: {name: aws_instance.web}, to: {name: aws_ami.ubuntu}}
+
+- id: terraform/calls/resource-to-resource
+  intent: A resource referencing another resource's attribute produces an edge to that resource.
+  constructs: [DIM-CALL-1, DIM-CALL-4, get_attr]
+  status: pass
+  e2e: true
+  files:
+    main.tf: |
+      resource "aws_kms_key" "tf_archive_key" {
+        description = "archive"
+      }
+
+      resource "aws_s3_bucket" "tf_archive" {
+        kms_key_id = aws_kms_key.tf_archive_key.arn
+      }
+  expect:
+    components:
+      - {kind: function, name: aws_kms_key.tf_archive_key}
+      - {kind: function, name: aws_s3_bucket.tf_archive}
+    edges:
+      - {from: {name: aws_s3_bucket.tf_archive}, to: {name: aws_kms_key.tf_archive_key}}
+
+- id: terraform/calls/reference-across-files-same-module
+  intent: A reference to a block declared in another file of the same module directory produces an edge.
+  constructs: [DIM-CALL-1, variable_expr]
+  status: pass
+  metamorphic_gaps:
+    MR-4: With a copy of the module under aaa_shadow/, both cross-file references resolve to the copy's blocks, because references are not scoped to the module directory.
+  files:
+    network/variables.tf: |
+      variable "cidr" {
+        default = "10.0.0.0/16"
+      }
+    network/main.tf: |
+      resource "aws_vpc" "main" {
+        cidr_block = var.cidr
+      }
+    network/outputs.tf: |
+      output "vpc_id" {
+        value = aws_vpc.main.id
+      }
+  expect:
+    edges:
+      - {from: {name: aws_vpc.main}, to: {name: var.cidr}}
+      - {from: {name: output.vpc_id}, to: {name: aws_vpc.main}}
+
+- id: terraform/calls/module-output-reference
+  intent: A reference to module.network.subnet_id produces an edge to the module block, and the module's own blocks reference their own variables.
+  constructs: [DIM-CALL-4, block, get_attr]
+  status: pass
+  metamorphic_gaps:
+    MR-4: With a copy under aaa_shadow/, var.cidr in modules/network resolves to the copy's variable; the same-file preference does not cover variable blocks.
+  files:
+    main.tf: |
+      module "network" {
+        source = "./modules/network"
+        cidr   = "10.0.0.0/16"
+      }
+
+      resource "aws_instance" "web" {
+        subnet_id = module.network.subnet_id
+      }
+    modules/network/main.tf: |
+      variable "cidr" {}
+
+      resource "aws_subnet" "main" {
+        cidr_block = var.cidr
+      }
+
+      output "subnet_id" {
+        value = aws_subnet.main.id
+      }
+  expect:
+    components:
+      - {kind: function, name: module.network, file: main.tf}
+      - {kind: function, name: output.subnet_id, file: modules/network/main.tf}
+    edges:
+      - {from: {name: aws_instance.web}, to: {name: module.network}}
+      - {from: {name: aws_subnet.main}, to: {name: var.cidr}}
+      - {from: {name: output.subnet_id}, to: {name: aws_subnet.main}}
+    no_edges:
+      - {from: {name: aws_instance.web}, to: {name: aws_subnet.main}}
+
+- id: terraform/calls/meta-references-no-edge
+  intent: Built-in references (each, count, path, self, terraform) and function calls produce no edges, and the terraform settings block is not a component.
+  constructs: [DIM-CALL-13, function_call, variable_expr]
+  status: pass
+  files:
+    main.tf: |
+      terraform {
+        required_version = ">= 1.5"
+      }
+
+      resource "aws_s3_bucket" "logs" {
+        for_each = toset(["a", "b"])
+        bucket   = upper(each.key)
+        tags     = { workspace = terraform.workspace }
+      }
+
+      resource "aws_s3_object" "marker" {
+        count  = 2
+        key    = "${path.module}/${count.index}"
+        source = self.key
+      }
+  expect:
+    components:
+      - {kind: function, name: aws_s3_bucket.logs}
+      - {kind: function, name: aws_s3_object.marker}
+    absent:
+      - {name: terraform}
+    edges: []

@@ -1,0 +1,254 @@
+- id: java/encoding/utf8-bom
+  intent: A UTF-8 file with a byte order mark yields the same components, lines and edges as without it.
+  constructs: [DIM-ENC-1, program]
+  status: pass
+  files:
+    src/main/java/com/shop/Greeter.java:
+      encoding: utf-8
+      bom: true
+      text: |
+        package com.shop;
+
+        class Greeter {
+            String name() { return "Zoë"; }
+            String greet() { return "Hi " + name(); }
+        }
+  expect:
+    components:
+      - {kind: class, name: Greeter, parent: null, line: 3, end_line: 6}
+      - {kind: method, name: name, parent: Greeter, line: 4}
+      - {kind: method, name: greet, parent: Greeter, line: 5}
+    edges:
+      - {from: {name: greet}, to: {name: name}}
+
+- id: java/encoding/latin1
+  intent: A Latin-1 file with non-ASCII bytes in comments and strings still yields its components and edges.
+  constructs: [DIM-ENC-1, line_comment, string_literal]
+  status: known_gap
+  gap: A Latin-1 file is not decoded, so it yields no components.
+  files:
+    src/main/java/com/shop/Menu.java:
+      encoding: latin-1
+      text: |
+        package com.shop;
+
+        // Spécialités du café, prix en °C et ½ portions
+        class Menu {
+            String dish() { return "crème brûlée"; }
+            String print() { return dish(); }
+        }
+  expect:
+    components:
+      - {kind: class, name: Menu, parent: null, line: 4}
+      - {kind: method, name: dish, parent: Menu, line: 5}
+      - {kind: method, name: print, parent: Menu, line: 6}
+    edges:
+      - {from: {name: print}, to: {name: dish}}
+  current:
+    absent:
+      - {}
+
+- id: java/encoding/windows-1252
+  intent: A Windows-1252 file with smart quotes and a euro sign in comments still yields its components and edges.
+  constructs: [DIM-ENC-1, block_comment]
+  status: known_gap
+  gap: A Windows-1252 file is not decoded, so it yields no components.
+  files:
+    src/main/java/com/shop/Tariff.java:
+      encoding: cp1252
+      text: |
+        package com.shop;
+
+        /* “Standard” tariff – prices in € */
+        class Tariff {
+            long base() { return 100; }
+            long total() { return base() * 2; }
+        }
+  expect:
+    components:
+      - {kind: class, name: Tariff, parent: null, line: 4}
+      - {kind: method, name: base, parent: Tariff, line: 5}
+      - {kind: method, name: total, parent: Tariff, line: 6}
+    edges:
+      - {from: {name: total}, to: {name: base}}
+  current:
+    absent:
+      - {}
+
+- id: java/encoding/utf16-le-bom
+  intent: A UTF-16 little-endian file with a byte order mark yields its components and edges.
+  constructs: [DIM-ENC-1, program]
+  status: known_gap
+  gap: A UTF-16 LE file with a BOM is not decoded, so it yields no components.
+  files:
+    src/main/java/com/shop/Clock.java:
+      encoding: utf-16-le
+      bom: true
+      text: |
+        package com.shop;
+
+        class Clock {
+            long now() { return 0; }
+            long later() { return now() + 1; }
+        }
+  expect:
+    components:
+      - {kind: class, name: Clock, parent: null, line: 3}
+      - {kind: method, name: now, parent: Clock, line: 4}
+      - {kind: method, name: later, parent: Clock, line: 5}
+    edges:
+      - {from: {name: later}, to: {name: now}}
+  current:
+    absent:
+      - {}
+
+- id: java/encoding/utf16-be-bom
+  intent: A UTF-16 big-endian file with a byte order mark yields its components and edges.
+  constructs: [DIM-ENC-1, program]
+  status: known_gap
+  gap: A UTF-16 BE file with a BOM is not decoded, so it yields no components.
+  files:
+    src/main/java/com/shop/Dial.java:
+      encoding: utf-16-be
+      bom: true
+      text: |
+        package com.shop;
+
+        class Dial {
+            int level() { return 1; }
+            int boost() { return level() + 1; }
+        }
+  expect:
+    components:
+      - {kind: class, name: Dial, parent: null, line: 3}
+      - {kind: method, name: level, parent: Dial, line: 4}
+      - {kind: method, name: boost, parent: Dial, line: 5}
+    edges:
+      - {from: {name: boost}, to: {name: level}}
+  current:
+    absent:
+      - {}
+
+- id: java/encoding/crlf-line-endings
+  intent: CRLF line endings give the same line numbers and edges as LF.
+  constructs: [DIM-ENC-2, program]
+  status: pass
+  files:
+    src/main/java/com/shop/Queue.java:
+      newline: crlf
+      text: |
+        package com.shop;
+
+        class Queue {
+            void push() {}
+
+            void refill() {
+                push();
+            }
+        }
+  expect:
+    components:
+      - {kind: class, name: Queue, parent: null, line: 3, end_line: 9}
+      - {kind: method, name: push, parent: Queue, line: 4}
+      - {kind: method, name: refill, parent: Queue, line: 6, end_line: 8}
+    edges:
+      - {from: {name: refill}, to: {name: push}}
+
+- id: java/encoding/cr-only-line-endings
+  intent: Classic Mac CR-only line endings give the same line numbers and edges as LF.
+  constructs: [DIM-ENC-2, program]
+  status: known_gap
+  gap: CR is not treated as a line break, so every component is placed on line 1.
+  files:
+    src/main/java/com/shop/Stack.java:
+      newline: cr
+      text: |
+        package com.shop;
+
+        class Stack {
+            void pop() {}
+
+            void drain() {
+                pop();
+            }
+        }
+  expect:
+    components:
+      - {kind: class, name: Stack, parent: null, line: 3, end_line: 9}
+      - {kind: method, name: pop, parent: Stack, line: 4}
+      - {kind: method, name: drain, parent: Stack, line: 6, end_line: 8}
+    edges:
+      - {from: {name: drain}, to: {name: pop}}
+  metamorphic_gaps:
+    MR-1: Prepended lines do not shift line numbers, because every line of a CR-only file is reported as line 1.
+    MR-4: With a shadow copy present, pop gets an edge to the copy's pop, because calls are matched to every component on line 1.
+  current:
+    components:
+      - {kind: class, name: Stack, parent: null, line: 1, end_line: 1}
+      - {kind: method, name: pop, parent: Stack, line: 1, end_line: 1}
+      - {kind: method, name: drain, parent: Stack, line: 1, end_line: 1}
+    edges:
+      - {from: {name: drain}, to: {name: pop}}
+
+- id: java/encoding/mixed-line-endings
+  intent: A file that mixes CRLF and LF line endings keeps correct line numbers and edges.
+  constructs: [DIM-ENC-2, program]
+  status: pass
+  files:
+    src/main/java/com/shop/Mixer.java: "package com.shop;\r\n\nclass Mixer {\r\n    void blend() {}\n\r\n    void serve() {\r\n        blend();\n    }\r\n}\n"
+  expect:
+    components:
+      - {kind: class, name: Mixer, parent: null, line: 3, end_line: 9}
+      - {kind: method, name: blend, parent: Mixer, line: 4}
+      - {kind: method, name: serve, parent: Mixer, line: 6, end_line: 8}
+    edges:
+      - {from: {name: serve}, to: {name: blend}}
+
+- id: java/encoding/non-ascii-identifiers-and-file-name
+  intent: Non-ASCII class and method names, in a file with a non-ASCII name, are extracted and linked.
+  constructs: [DIM-ENC-3, identifier]
+  status: pass
+  files:
+    src/main/java/com/shop/Käse.java: |
+      package com.shop;
+
+      class Käse {
+          int größe() { return 1; }
+          int prüfe() { return größe(); }
+      }
+  expect:
+    components:
+      - {kind: class, name: Käse, parent: null, file: src/main/java/com/shop/Käse.java}
+      - {kind: method, name: größe, parent: Käse}
+      - {kind: method, name: prüfe, parent: Käse}
+    edges:
+      - {from: {name: prüfe}, to: {name: größe}}
+
+- id: java/encoding/empty-comment-and-import-only-files
+  intent: An empty file, a comment-only file and a file with only package and import declarations yield no components and do not break analysis of a neighbor.
+  constructs: [DIM-ENC-4, program, line_comment, block_comment, import_declaration, package_declaration]
+  status: pass
+  files:
+    src/main/java/com/shop/Empty.java: ""
+    src/main/java/com/shop/Notes.java: |
+      // Notes about the shop module.
+      /* Nothing to declare here. */
+    src/main/java/com/shop/Imports.java: |
+      package com.shop;
+
+      import java.util.List;
+      import static java.util.Objects.requireNonNull;
+    src/main/java/com/shop/Real.java: |
+      package com.shop;
+
+      class Real {
+          void work() {}
+      }
+  expect:
+    components:
+      - {kind: class, name: Real, parent: null}
+      - {kind: method, name: work, parent: Real}
+    absent:
+      - {file: src/main/java/com/shop/Empty.java}
+      - {file: src/main/java/com/shop/Notes.java}
+      - {file: src/main/java/com/shop/Imports.java}

@@ -1,0 +1,178 @@
+- id: terraform/encoding/utf8-bom
+  intent: A UTF-8 file with a byte-order mark keeps its components and edges.
+  constructs: [DIM-ENC-1]
+  status: pass
+  files:
+    main.tf:
+      bom: true
+      text: |
+        variable "region" {}
+        resource "aws_s3_bucket" "logs" {
+          bucket = "${var.region}-logs"
+        }
+  expect:
+    components:
+      - {kind: variable, name: var.region, line: 1}
+      - {kind: function, name: aws_s3_bucket.logs, line: 2, end_line: 4}
+    edges:
+      - {from: {name: aws_s3_bucket.logs}, to: {name: var.region}}
+
+- id: terraform/encoding/latin1-comment
+  intent: A Latin-1 file with a non-ASCII comment still yields its components and edges.
+  constructs: [DIM-ENC-1, comment]
+  status: known_gap
+  gap: The strict UTF-8 decode fails on the Latin-1 byte, so the whole file yields no components.
+  files:
+    main.tf:
+      encoding: latin-1
+      text: |
+        # Café configuration
+        variable "region" {}
+        resource "aws_s3_bucket" "logs" {
+          bucket = "${var.region}-logs"
+        }
+  expect:
+    components:
+      - {kind: variable, name: var.region, line: 2}
+      - {kind: function, name: aws_s3_bucket.logs, line: 3, end_line: 5}
+    edges:
+      - {from: {name: aws_s3_bucket.logs}, to: {name: var.region}}
+  current:
+    absent:
+      - {}
+    edges: []
+
+- id: terraform/encoding/cp1252-string
+  intent: A Windows-1252 file with a non-ASCII string still yields its components and edges.
+  constructs: [DIM-ENC-1, string_lit]
+  status: known_gap
+  gap: The strict UTF-8 decode fails on the Windows-1252 byte, so the whole file yields no components.
+  files:
+    main.tf:
+      encoding: cp1252
+      text: |
+        variable "currency" {
+          default = "€"
+        }
+        resource "aws_ssm_parameter" "currency" {
+          value = var.currency
+        }
+  expect:
+    components:
+      - {kind: variable, name: var.currency}
+      - {kind: function, name: aws_ssm_parameter.currency}
+    edges:
+      - {from: {name: aws_ssm_parameter.currency}, to: {name: var.currency}}
+  current:
+    absent:
+      - {}
+    edges: []
+
+- id: terraform/encoding/utf16-bom
+  intent: A UTF-16 file with a byte-order mark yields its components and edges.
+  constructs: [DIM-ENC-1]
+  status: known_gap
+  gap: The UTF-16 bytes are not decoded, so the whole file yields no components.
+  files:
+    main.tf:
+      encoding: utf-16-le
+      bom: true
+      text: |
+        variable "region" {}
+        resource "aws_s3_bucket" "logs" {
+          bucket = var.region
+        }
+  expect:
+    components:
+      - {kind: variable, name: var.region, line: 1}
+      - {kind: function, name: aws_s3_bucket.logs, line: 2}
+    edges:
+      - {from: {name: aws_s3_bucket.logs}, to: {name: var.region}}
+  current:
+    absent:
+      - {}
+    edges: []
+
+- id: terraform/encoding/crlf
+  intent: CRLF line endings keep line numbers and edges.
+  constructs: [DIM-ENC-2]
+  status: pass
+  files:
+    main.tf:
+      newline: crlf
+      text: |
+        variable "region" {}
+        resource "aws_s3_bucket" "logs" {
+          bucket = "${var.region}-logs"
+        }
+  expect:
+    components:
+      - {kind: variable, name: var.region, line: 1}
+      - {kind: function, name: aws_s3_bucket.logs, line: 2, end_line: 4}
+    edges:
+      - {from: {name: aws_s3_bucket.logs}, to: {name: var.region}}
+
+- id: terraform/encoding/cr-only
+  intent: CR-only line endings keep each block on its own lines.
+  constructs: [DIM-ENC-2]
+  status: known_gap
+  gap: CR is not counted as a line break, so every block is reported on line 1.
+  metamorphic_gaps:
+    MR-1: CR-only line breaks are not counted, so prepending lines does not shift line numbers.
+  files:
+    main.tf:
+      newline: cr
+      text: |
+        variable "zone" {}
+        resource "aws_route53_zone" "main" {
+          name = var.zone
+        }
+  expect:
+    components:
+      - {kind: variable, name: var.zone, line: 1}
+      - {kind: function, name: aws_route53_zone.main, line: 2, end_line: 4}
+    edges:
+      - {from: {name: aws_route53_zone.main}, to: {name: var.zone}}
+  current:
+    components:
+      - {kind: variable, name: var.zone, line: 1, end_line: 1}
+      - {kind: function, name: aws_route53_zone.main, line: 1, end_line: 1}
+    edges:
+      - {from: {name: aws_route53_zone.main}, to: {name: var.zone}}
+
+- id: terraform/encoding/non-ascii-names-and-dirs
+  intent: Non-ASCII block labels, which HCL identifiers allow, and a non-ASCII directory name keep their names and edges.
+  constructs: [DIM-ENC-3, identifier]
+  status: pass
+  metamorphic_gaps:
+    MR-4: With a copy under aaa_shadow/, var.région resolves to the copy's variable in another directory; the same-file preference does not cover variable blocks.
+  files:
+    réseau/main.tf: |
+      variable "région" {}
+
+      resource "aws_s3_bucket" "journaux" {
+        bucket = var.région
+      }
+  expect:
+    components:
+      - {kind: variable, name: var.région, file: réseau/main.tf}
+      - {kind: function, name: aws_s3_bucket.journaux, file: réseau/main.tf}
+    edges:
+      - {from: {name: aws_s3_bucket.journaux}, to: {name: var.région}}
+
+- id: terraform/encoding/empty-comment-settings-only
+  intent: An empty file, a comment-only file and a settings-only file produce no components and no errors.
+  constructs: [DIM-ENC-4, comment]
+  status: pass
+  files:
+    empty.tf: ""
+    comments.tf: |
+      # only a comment
+      /* and a block comment */
+    versions.tf: |
+      terraform {
+        required_version = ">= 1.5"
+      }
+  expect:
+    absent:
+      - {}

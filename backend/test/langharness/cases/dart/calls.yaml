@@ -1,0 +1,432 @@
+- id: dart/calls/bare-call-same-file
+  intent: A bare call to a top-level function in the same file reaches it.
+  constructs: [DIM-CALL-1, function_signature, selector, argument_part]
+  status: pass
+  e2e: true
+  files:
+    lib/dt_pricing.dart: |
+      int dtTaxFor(int amount) => amount ~/ 10;
+
+      int dtPriceWithTax(int amount) {
+        return amount + dtTaxFor(amount);
+      }
+  expect:
+    components:
+      - {kind: function, name: dtTaxFor, parent: null, line: 1}
+      - {kind: function, name: dtPriceWithTax, parent: null, line: 3, end_line: 5}
+    edges:
+      - {from: {name: dtPriceWithTax}, to: {name: dtTaxFor}}
+
+- id: dart/calls/bare-call-imported-file
+  intent: A bare call to a top-level function declared in an imported file reaches it.
+  constructs: [DIM-CALL-1, library_import]
+  status: pass
+  metamorphic_gaps:
+    MR-4: With a copy of math.dart under aaa_shadow/, which stock.dart does not import, the call resolves to the copy's clamp.
+  files:
+    lib/util/math.dart: |
+      int clamp(int value) => value < 0 ? 0 : value;
+    lib/stock.dart: |
+      import 'util/math.dart';
+
+      int available(int count) => clamp(count);
+  expect:
+    components:
+      - {kind: function, name: clamp, file: lib/util/math.dart}
+      - {kind: function, name: available, file: lib/stock.dart}
+    edges:
+      - {from: {name: available}, to: {name: clamp}}
+
+- id: dart/calls/this-call
+  intent: this.record() reaches the enclosing class's record, not a same-named method of another class.
+  constructs: [DIM-CALL-2, this, selector]
+  status: known_gap
+  gap: A call written as this.record() produces no edge, even when no other record exists.
+  files:
+    lib/accounts.dart: |
+      class Account {
+        void record() {}
+
+        void close() {
+          this.record();
+        }
+      }
+
+      class Audit {
+        void record() {}
+      }
+  expect:
+    components:
+      - {kind: method, name: record, parent: Account}
+      - {kind: method, name: record, parent: Audit}
+    edges:
+      - {from: {name: close}, to: {name: record, parent: Account}}
+    no_edges:
+      - {from: {name: close}, to: {name: record, parent: Audit}}
+  current:
+    edges: []
+
+- id: dart/calls/implicit-this-call-decoy-first
+  intent: A bare call to an own method reaches the enclosing class's method when an earlier class in the file has a same-named method.
+  constructs: [DIM-CALL-2, method_signature]
+  status: known_gap
+  gap: The bare record() resolves to Audit.record, the first same-named method in the file, instead of Account.record.
+  metamorphic_gaps:
+    MR-4: With shadow copies present, the bare record() resolves to Account.record, so the result depends on unrelated files.
+  files:
+    lib/accounts.dart: |
+      class Audit {
+        void record() {}
+      }
+
+      class Account {
+        void record() {}
+
+        void close() {
+          record();
+        }
+      }
+  expect:
+    edges:
+      - {from: {name: close}, to: {name: record, parent: Account}}
+    no_edges:
+      - {from: {name: close}, to: {name: record, parent: Audit}}
+  current:
+    edges:
+      - {from: {name: close}, to: {name: record, parent: Audit}}
+
+- id: dart/calls/super-call
+  intent: super.draw() in an override reaches the superclass's draw, not the override itself.
+  constructs: [DIM-CALL-3, super, superclass]
+  status: known_gap
+  gap: A call written as super.draw() produces no edge.
+  files:
+    lib/shapes.dart: |
+      class Shape {
+        void draw() {}
+      }
+
+      class Square extends Shape {
+        @override
+        void draw() {
+          super.draw();
+        }
+      }
+  expect:
+    components:
+      - {kind: method, name: draw, parent: Shape}
+      - {kind: method, name: draw, parent: Square}
+    edges:
+      - {from: {name: draw, parent: Square}, to: {name: draw, parent: Shape}}
+    no_edges:
+      - {from: {name: draw, parent: Square}, to: {name: draw, parent: Square}}
+  current:
+    edges: []
+
+- id: dart/calls/static-call
+  intent: A static call written as Class.method() reaches that class's static method.
+  constructs: [DIM-CALL-4, unconditional_assignable_selector]
+  status: pass
+  e2e: true
+  files:
+    lib/dt_ids.dart: |
+      class DtIdFactory {
+        static String dtCreate(String prefix) => '$prefix-1';
+      }
+
+      class DtOrderDraft {
+        String dtAssignId() => DtIdFactory.dtCreate('order');
+      }
+  expect:
+    components:
+      - {kind: method, name: dtCreate, parent: DtIdFactory, attrs: {is_static: true}}
+      - {kind: method, name: dtAssignId, parent: DtOrderDraft, attrs: {is_static: false}}
+    edges:
+      - {from: {name: dtAssignId}, to: {name: dtCreate}}
+
+- id: dart/calls/static-call-decoy
+  intent: Users.create() reaches Users.create, not the same-named static method of an earlier class.
+  constructs: [DIM-CALL-4, DIM-CALL-7, unconditional_assignable_selector]
+  status: pass
+  metamorphic_gaps:
+    MR-4: With a copy of the file under aaa_shadow/, the constructions Orders() and Users() resolve to the copy's classes instead of the same file's.
+  files:
+    lib/factories.dart: |
+      class Orders {
+        static Orders create() => Orders();
+      }
+
+      class Users {
+        static Users create() => Users();
+      }
+
+      void seed() {
+        Users.create();
+      }
+  expect:
+    edges:
+      - {from: {name: seed}, to: {name: create, parent: Users}}
+      - {from: {name: create, parent: Orders}, to: {kind: class, name: Orders}}
+      - {from: {name: create, parent: Users}, to: {kind: class, name: Users}}
+    no_edges:
+      - {from: {name: seed}, to: {name: create, parent: Orders}}
+
+- id: dart/calls/import-prefix
+  intent: fmt.label() through a prefixed import reaches the prefixed library's label, not a same-named function in another library.
+  constructs: [DIM-CALL-5, library_import, import_specification]
+  status: known_gap
+  gap: A call through an import prefix (fmt.label()) produces no edge.
+  files:
+    lib/format.dart: |
+      String label(int id) => '#$id';
+    lib/legacy.dart: |
+      String label(int id) => 'old-$id';
+    lib/screen.dart: |
+      import 'format.dart' as fmt;
+      import 'legacy.dart' as old;
+
+      String title(int id) => fmt.label(id);
+  expect:
+    edges:
+      - {from: {name: title}, to: {name: label, file: lib/format.dart}}
+    no_edges:
+      - {from: {name: title}, to: {name: label, file: lib/legacy.dart}}
+  current:
+    edges: []
+
+- id: dart/calls/import-prefix-static
+  intent: fmt.Formatter.label() through a prefixed import reaches the static method.
+  constructs: [DIM-CALL-5, DIM-CALL-4, library_import]
+  status: pass
+  metamorphic_gaps:
+    MR-4: With a copy of format.dart under aaa_shadow/, fmt.Formatter.label() resolves to the copy, which screen.dart does not import.
+  files:
+    lib/format.dart: |
+      class Formatter {
+        static String label(int id) => '#$id';
+      }
+    lib/screen.dart: |
+      import 'format.dart' as fmt;
+
+      String title(int id) => fmt.Formatter.label(id);
+  expect:
+    edges:
+      - {from: {name: title}, to: {name: label, parent: Formatter}}
+
+- id: dart/calls/cascade
+  intent: Each section of a cascade on a construction reaches the constructed class's method.
+  constructs: [DIM-CALL-11, cascade_section, cascade_selector]
+  status: pass
+  metamorphic_gaps:
+    MR-4: With a copy of the file under aaa_shadow/, the construction and both cascade sections resolve to the copy's Cart.
+  files:
+    lib/cart.dart: |
+      class Cart {
+        void add(String item) {}
+        void save() {}
+      }
+
+      void fill() {
+        Cart()
+          ..add('apple')
+          ..save();
+      }
+  expect:
+    edges:
+      - {from: {name: fill}, to: {kind: class, name: Cart}}
+      - {from: {name: fill}, to: {name: add}}
+      - {from: {name: fill}, to: {name: save}}
+
+- id: dart/calls/accessors
+  intent: A getter and a setter of the same property stay distinct, carry their accessor kind, and each one's call is attributed to it.
+  constructs: [DIM-CALL-8, DIM-K-5, getter_signature, setter_signature]
+  status: pass
+  files:
+    lib/thermostat.dart: |
+      int toCelsius(int f) => (f - 32) * 5 ~/ 9;
+      int toFahrenheit(int c) => c * 9 ~/ 5 + 32;
+
+      class Thermostat {
+        int _f = 70;
+        int get celsius => toCelsius(_f);
+        set celsius(int value) {
+          _f = toFahrenheit(value);
+        }
+      }
+  expect:
+    components:
+      - {kind: method, name: celsius, parent: Thermostat, line: 6, attrs: {accessor_kind: get}}
+      - {kind: method, name: celsius, parent: Thermostat, line: 7, end_line: 9, attrs: {accessor_kind: set}}
+    absent:
+      - {name: _f}
+    edges:
+      - {from: {name: celsius, line: 6}, to: {name: toCelsius}}
+      - {from: {name: celsius, line: 7}, to: {name: toFahrenheit}}
+
+- id: dart/calls/constructors
+  intent: Unnamed, named and factory constructor calls each reach their own constructor.
+  constructs: [DIM-CALL-7, constructor_signature, factory_constructor_signature, redirecting_factory_constructor_signature]
+  status: pass
+  files:
+    lib/money.dart: |
+      class Money {
+        final int cents;
+        Money(this.cents);
+        Money.zero() : cents = 0;
+        factory Money.parse(String text) => Money(int.parse(text));
+      }
+
+      Money a() => Money(5);
+      Money b() => Money.zero();
+      Money c() => Money.parse('7');
+  expect:
+    components:
+      - {kind: constructor, name: new, parent: Money, line: 3}
+      - {kind: constructor, name: zero, parent: Money, line: 4}
+      - {kind: constructor, name: parse, parent: Money, line: 5}
+    absent:
+      - {name: cents}
+    edges:
+      - {from: {name: a}, to: {name: new}}
+      - {from: {name: b}, to: {name: zero}}
+      - {from: {name: c}, to: {name: parse}}
+    open_callers:
+      - {name: parse}
+
+- id: dart/calls/calls-from-constructors
+  intent: Calls in a constructor body, an initializer list, a redirecting constructor and a factory body are attributed to that constructor.
+  constructs: [DIM-CALL-8, initializers, initializer_list_entry, redirection, factory_constructor_signature]
+  status: known_gap
+  gap: Calls inside any constructor (body, initializer list, redirection or factory body) produce no edges.
+  files:
+    lib/money.dart: |
+      int parseCents(String text) => 1;
+      void audit() {}
+
+      class Money {
+        final int cents;
+        Money(this.cents) {
+          audit();
+        }
+        Money.fromText(String text) : cents = parseCents(text);
+        Money.zero() : this(0);
+        factory Money.parse(String text) => Money.fromText(text);
+      }
+  expect:
+    edges:
+      - {from: {name: new}, to: {name: audit}}
+      - {from: {name: fromText}, to: {name: parseCents}}
+      - {from: {name: zero}, to: {name: new}}
+      - {from: {name: parse}, to: {name: fromText}}
+  current:
+    components:
+      - {kind: constructor, name: new, parent: Money}
+      - {kind: constructor, name: fromText, parent: Money}
+      - {kind: constructor, name: zero, parent: Money}
+      - {kind: constructor, name: parse, parent: Money}
+    edges: []
+
+- id: dart/calls/generic-named-constructor
+  intent: A generic named-constructor call Box<int>.named() reaches the named constructor.
+  constructs: [DIM-CALL-7, type_arguments, constructor_signature]
+  status: known_gap
+  gap: A named-constructor call with type arguments (Box<int>.named()) produces no edge.
+  files:
+    lib/box.dart: |
+      class Box<T> {
+        Box.named(T value);
+      }
+
+      Box<int> wrap() => Box<int>.named(1);
+  expect:
+    components:
+      - {kind: constructor, name: named, parent: Box}
+    edges:
+      - {from: {name: wrap}, to: {name: named}}
+  current:
+    components:
+      - {kind: constructor, name: named, parent: Box}
+    edges: []
+
+- id: dart/calls/static-factory-result
+  intent: A call through the result of a static factory reaches the type the factory returns, not the factory's own class.
+  constructs: [DIM-CALL-6, DIM-CALL-11, selector]
+  status: known_gap
+  gap: The value from Pool.open() is assumed to be a Pool, so session.close() links to Pool.close instead of Session.close.
+  metamorphic_gaps:
+    MR-4: With a copy of the file under aaa_shadow/, Session() in Pool.open resolves to the copy's Session class.
+  files:
+    lib/connections.dart: |
+      class Session {
+        void close() {}
+      }
+
+      class Pool {
+        static Session open() => Session();
+        void close() {}
+      }
+
+      void work() {
+        final session = Pool.open();
+        session.close();
+      }
+  expect:
+    edges:
+      - {from: {name: work}, to: {name: open}}
+      - {from: {name: work}, to: {name: close, parent: Session}}
+      - {from: {name: open}, to: {kind: class, name: Session}}
+    no_edges:
+      - {from: {name: work}, to: {name: close, parent: Pool}}
+  current:
+    edges:
+      - {from: {name: work}, to: {name: open}}
+      - {from: {name: work}, to: {name: close, parent: Pool}}
+      - {from: {name: open}, to: {kind: class, name: Session}}
+
+- id: dart/calls/typed-field
+  intent: A call on a field typed Repo reaches Repo.save, not the same-named method of an earlier class.
+  constructs: [DIM-CALL-6, initialized_identifier, constructor_param]
+  status: pass
+  files:
+    lib/repo.dart: |
+      class Other {
+        void save() {}
+      }
+      class Repo {
+        void save() {}
+      }
+      class Service {
+        final Repo repo;
+        Service(this.repo);
+        void persist() { repo.save(); }
+      }
+  expect:
+    edges:
+      - {from: {name: persist}, to: {name: save, parent: Repo}}
+    no_edges:
+      - {from: {name: persist}, to: {name: save, parent: Other}}
+
+- id: dart/calls/local-function-call
+  intent: A local function is not a component, and the calls in its body are attributed to the enclosing function.
+  constructs: [DIM-CALL-9, DIM-K-4, local_function_declaration]
+  status: known_gap
+  gap: Calls inside a local function's body are dropped, so process has no edge to validate.
+  files:
+    lib/pipeline.dart: |
+      void validate(int value) {}
+
+      void process(int value) {
+        void check() {
+          validate(value);
+        }
+        check();
+      }
+  expect:
+    absent:
+      - {name: check}
+    edges:
+      - {from: {name: process}, to: {name: validate}}
+  current:
+    absent:
+      - {name: check}
+    edges: []

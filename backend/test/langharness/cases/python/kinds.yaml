@@ -1,0 +1,258 @@
+- id: python/kinds/top-level-forms
+  intent: Each top-level declaration form gets the matching kind.
+  constructs: [class_definition, function_definition, assignment, lambda, module, DIM-K-1]
+  status: pass
+  metamorphic_gaps:
+    MR-4: Adding copies of the files in another directory retargets or drops calls; resolution ignores scope and imports.
+  e2e: true
+  files:
+    settings/py_settings.py: |
+      py_default_region = "eu-west-1"
+      py_identity = lambda value: value
+
+
+      class PySettings:
+          pass
+
+
+      def py_load_settings():
+          return PySettings()
+
+
+      async def py_refresh_settings():
+          return py_load_settings()
+  expect:
+    components:
+      - {kind: variable, name: py_default_region}
+      - {kind: function, name: py_identity}
+      - {kind: class, name: PySettings}
+      - {kind: function, name: py_load_settings}
+      - {kind: function, name: py_refresh_settings}
+    edges:
+      - {from: {name: py_load_settings}, to: {name: PySettings}}
+      - {from: {name: py_refresh_settings}, to: {name: py_load_settings}}
+- id: python/kinds/class-members
+  intent: Class-level constants, attributes and methods are members of the class.
+  constructs: [class_definition, assignment, function_definition, DIM-K-2]
+  status: pass
+  files:
+    config/http.py: |
+      class HttpConfig:
+          TIMEOUT = 30
+          user_agent = "client"
+
+          def headers(self):
+              return {}
+  expect:
+    components:
+      - {kind: class, name: HttpConfig}
+      - {kind: constant, name: TIMEOUT, parent: HttpConfig}
+      - {kind: variable, name: user_agent, parent: HttpConfig}
+      - {kind: method, name: headers, parent: HttpConfig}
+- id: python/kinds/nested-def
+  intent: A def nested inside a function is a function whose parent is the enclosing function.
+  constructs: [function_definition, DIM-K-2, DIM-K-5, DIM-CALL-9]
+  status: known_gap
+  gap: A def nested in a function is stored as a method of that function.
+  files:
+    app/outer.py: |
+      def outer():
+          def inner():
+              pass
+          inner()
+  expect:
+    components:
+      - {kind: function, name: outer}
+      - {kind: function, name: inner, parent: outer}
+    edges:
+      - {from: {name: outer}, to: {name: inner}}
+  current:
+    components:
+      - {kind: function, name: outer}
+      - {kind: method, name: inner, parent: outer}
+    edges:
+      - {from: {name: outer}, to: {name: inner}}
+- id: python/kinds/class-inside-function
+  intent: A class defined inside a function is a class whose parent is the function, and its methods belong to it.
+  constructs: [class_definition, function_definition, DIM-K-2]
+  status: pass
+  files:
+    factory/build.py: |
+      def make_handler():
+          class LocalHandler:
+              def handle(self):
+                  return 1
+          return LocalHandler()
+  expect:
+    components:
+      - {kind: function, name: make_handler}
+      - {kind: class, name: LocalHandler, parent: make_handler}
+      - {kind: method, name: handle, parent: LocalHandler}
+    edges:
+      - {from: {name: make_handler}, to: {name: LocalHandler}}
+- id: python/kinds/try-except-def
+  intent: A fallback function defined in an except block is a top-level function.
+  constructs: [try_statement, except_clause, function_definition, DIM-K-3]
+  status: pass
+  files:
+    compat/jsonlib.py: |
+      try:
+          from fastjson import loads
+      except ImportError:
+          def loads(text):
+              return text
+  expect:
+    components:
+      - {kind: function, name: loads, parent: null}
+- id: python/kinds/locals-not-components
+  intent: Locals, loop variables, tuple-unpacked names and parameters inside a function are not components.
+  constructs: [assignment, pattern_list, for_statement, DIM-K-4]
+  status: known_gap
+  gap: A plain local assignment inside a function becomes a variable component of the function.
+  files:
+    cart/totals.py: |
+      def cart_total(items, pair):
+          subtotal = 0
+          for item in items:
+              subtotal += item
+          low, high = pair
+          return subtotal + low + high
+  expect:
+    components:
+      - {kind: function, name: cart_total}
+    absent:
+      - {name: subtotal}
+      - {name: item}
+      - {name: low}
+      - {name: high}
+      - {name: items}
+      - {name: pair}
+  current:
+    components:
+      - {kind: function, name: cart_total}
+      - {kind: variable, name: subtotal, parent: cart_total, line: 2}
+    absent:
+      - {name: item}
+      - {name: low}
+      - {name: high}
+- id: python/kinds/local-attribute-alias
+  intent: A local assigned from an attribute whose name contains "method" is not a component.
+  constructs: [assignment, attribute, DIM-K-4, DIM-K-5]
+  status: known_gap
+  gap: A local whose right-hand side text contains "method" is typed as a method of the enclosing method.
+  files:
+    security/signer.py: |
+      class Signer:
+          default_digest_method = None
+
+          def sign(self, value):
+              digest_method = self.default_digest_method
+              return digest_method
+  expect:
+    components:
+      - {kind: class, name: Signer}
+      - {kind: variable, name: default_digest_method, parent: Signer}
+      - {kind: method, name: sign, parent: Signer}
+    absent:
+      - {name: digest_method}
+  current:
+    components:
+      - {kind: method, name: sign, parent: Signer}
+      - {kind: method, name: digest_method, parent: sign, line: 5}
+- id: python/kinds/call-result-assignment
+  intent: A module-level name bound to a call result is a variable, not a function.
+  constructs: [assignment, call, DIM-K-5]
+  status: pass
+  files:
+    web/handlers.py: |
+      def make_handler():
+          return None
+
+
+      handler = make_handler()
+  expect:
+    components:
+      - {kind: function, name: make_handler}
+      - {kind: variable, name: handler}
+- id: python/kinds/static-and-class-methods
+  intent: staticmethod and classmethod definitions are methods of their class; a staticmethod is static.
+  constructs: [decorated_definition, decorator, DIM-K-5]
+  status: known_gap
+  gap: The staticmethod decorator is not read, so is_static stays false.
+  files:
+    money/currency.py: |
+      class Currency:
+          @staticmethod
+          def normalize(code):
+              return code.upper()
+
+          @classmethod
+          def from_code(cls, code):
+              return cls()
+  expect:
+    components:
+      - {kind: class, name: Currency}
+      - {kind: method, name: normalize, parent: Currency, attrs: {is_static: true}}
+      - {kind: method, name: from_code, parent: Currency}
+  current:
+    components:
+      - {kind: method, name: normalize, parent: Currency, attrs: {is_static: false}}
+      - {kind: method, name: from_code, parent: Currency}
+- id: python/kinds/decorated-function-name
+  intent: A decorated function takes its name from the def, not from the decorator.
+  constructs: [decorated_definition, decorator, DIM-K-6]
+  status: pass
+  files:
+    web/routes.py: |
+      def route(path):
+          return lambda fn: fn
+
+
+      @route("/health")
+      def health_check():
+          return "ok"
+  expect:
+    components:
+      - {kind: function, name: route}
+      - {kind: function, name: health_check}
+    absent:
+      - {name: fn}
+- id: python/kinds/names-from-name-field
+  intent: Class, method and annotated-variable names come from the name field, with keyword arguments and defaults ignored.
+  constructs: [class_definition, keyword_argument, typed_default_parameter, DIM-K-6]
+  status: pass
+  files:
+    reports/base.py: |
+      class Registry(type):
+          pass
+
+
+      class Report(object, metaclass=Registry):
+          timeout: int = 30
+
+          def render(self, template: str = "default"):
+              return template
+  expect:
+    components:
+      - {kind: class, name: Registry}
+      - {kind: class, name: Report}
+      - {kind: variable, name: timeout, parent: Report}
+      - {kind: method, name: render, parent: Report}
+    absent:
+      - {name: metaclass}
+      - {name: template}
+- id: python/kinds/typed-parameters
+  intent: Typed and typed-default parameters are recorded alongside plain ones.
+  constructs: [typed_parameter, typed_default_parameter, default_parameter, DIM-K-5]
+  status: known_gap
+  gap: Typed and typed-default parameters are dropped from the parameter list.
+  files:
+    shipping/ship.py: |
+      def ship(order, carrier: str, priority: int = 0, note="none"):
+          return order
+  expect:
+    components:
+      - {kind: function, name: ship, attrs: {parameters: [order, carrier, priority, note]}}
+  current:
+    components:
+      - {kind: function, name: ship, attrs: {parameters: [order, note]}}

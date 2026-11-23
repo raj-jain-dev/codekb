@@ -1,0 +1,276 @@
+- id: cpp/kinds/top-level-forms
+  intent: Top-level class, struct, union, enum, scoped enum, free function, global variable and constexpr constant each become one component of the matching kind.
+  constructs: [class_specifier, struct_specifier, union_specifier, enum_specifier, function_definition, declaration, DIM-K-1, DIM-K-5]
+  status: pass
+  files:
+    app/forms.cpp: |
+      class Engine {
+      };
+      struct Point {
+          int x;
+      };
+      union Slot {
+          int i;
+      };
+      enum Color { Red, Green };
+      enum class Mode { Fast, Safe };
+      int frame_count = 0;
+      constexpr int kMaxFrames = 60;
+      int next_frame() { return frame_count + 1; }
+  expect:
+    components:
+      - {kind: class, name: Engine, parent: null, line: 1, end_line: 2}
+      - {kind: class, name: Point, parent: null, line: 3, end_line: 5}
+      - {name: x, parent: Point, line: 4}
+      - {kind: class, name: Slot, parent: null, line: 6, end_line: 8}
+      - {name: i, parent: Slot, line: 7}
+      - {kind: enum, name: Color, parent: null, line: 9}
+      - {kind: enum, name: Mode, parent: null, line: 10}
+      - {kind: variable, name: frame_count, parent: null, line: 11}
+      - {kind: constant, name: kMaxFrames, parent: null, line: 12}
+      - {kind: function, name: next_frame, parent: null, line: 13}
+    closed_edges: false
+- id: cpp/kinds/aliases
+  intent: A 'using' alias and a scalar typedef are not class components, while a typedef'd anonymous struct is a class under the typedef name.
+  constructs: [alias_declaration, type_definition, DIM-K-1]
+  status: pass
+  files:
+    geo/types.cpp: |
+      using Meters = double;
+      typedef unsigned long Id;
+      typedef struct {
+          Meters lat;
+      } Location;
+  expect:
+    components:
+      - {kind: class, name: Location, parent: null, line: 3, end_line: 5}
+      - {name: lat, parent: Location, line: 4}
+    absent:
+      - {kind: class, name: Meters}
+      - {kind: class, name: Id}
+    closed_edges: false
+- id: cpp/kinds/class-members
+  intent: A class yields its constructor, destructor, methods, static method, pure virtual method and fields with the right kinds and attributes.
+  constructs: [class_specifier, access_specifier, destructor_name, pure_virtual_clause, field_declaration, DIM-K-2, DIM-K-5]
+  status: pass
+  files:
+    store/repo.hpp: |
+      class Repo {
+      public:
+          Repo(int size);
+          virtual ~Repo();
+          virtual int find(int id) const = 0;
+          static Repo *open(const char *path);
+      protected:
+          int size_;
+      private:
+          static const int kLimit = 9;
+      };
+  expect:
+    components:
+      - {kind: class, name: Repo, parent: null, line: 1, end_line: 11}
+      - {kind: constructor, name: Repo, parent: Repo, line: 3}
+      - {name: "~Repo", parent: Repo, line: 4}
+      - {kind: method, name: find, parent: Repo, line: 5, attrs: {is_abstract: true, visibility: public}}
+      - {kind: method, name: open, parent: Repo, line: 6, attrs: {is_static: true}}
+      - {kind: variable, name: size_, parent: Repo, line: 8, attrs: {visibility: protected}}
+      - {kind: constant, name: kLimit, parent: Repo, line: 10, attrs: {visibility: private}}
+- id: cpp/kinds/destructor-kind
+  intent: A destructor is a method-like member named after the class with a tilde, never a constructor.
+  constructs: [destructor_name, DIM-K-5]
+  status: pass
+  files:
+    io/stream.cpp: |
+      class Stream {
+      public:
+          Stream() {}
+          ~Stream() {}
+      };
+  expect:
+    components:
+      - {kind: constructor, name: Stream, parent: Stream, line: 3}
+      - {kind: method, name: "~Stream", parent: Stream, line: 4}
+    absent:
+      - {kind: constructor, name: "~Stream"}
+- id: cpp/kinds/enum-inside-class-and-namespace
+  intent: An enum declared inside a class and a class declared inside a namespace are components with the right parents.
+  constructs: [enum_specifier, namespace_definition, class_specifier, DIM-K-2]
+  status: known_gap
+  gap: An enum declared inside a class body is parsed as a field declaration and skipped.
+  metamorphic_gaps:
+    MR-8c: Removing the copies in a refresh evicts components the remaining file still defines, because their IDs are not file-qualified.
+  files:
+    net/conn.cpp: |
+      namespace net {
+      class Conn {
+      public:
+          enum State { Open, Closed };
+          State state() const { return Open; }
+      };
+      }
+  expect:
+    components:
+      - {kind: class, name: Conn, line: 2, end_line: 6}
+      - {kind: enum, name: State, parent: Conn, line: 4}
+      - {kind: method, name: state, parent: Conn, line: 5}
+  current:
+    components:
+      - {kind: class, name: Conn, line: 2, end_line: 6}
+      - {kind: method, name: state, parent: Conn, line: 5}
+    absent:
+      - {name: State}
+- id: cpp/kinds/local-class-in-function
+  intent: A class declared inside a function body is not promoted to a top-level class or a member of an unrelated scope.
+  constructs: [class_specifier, compound_statement, DIM-K-2, DIM-K-4]
+  status: pass
+  files:
+    app/local.cpp: |
+      int compute() {
+          struct Acc {
+              int total;
+          };
+          Acc a{0};
+          return a.total;
+      }
+  expect:
+    components:
+      - {kind: function, name: compute, line: 1, end_line: 7}
+    absent:
+      - {name: total, parent: null}
+      - {name: a}
+    closed_edges: false
+- id: cpp/kinds/declarations-inside-preprocessor-and-extern-c
+  intent: Functions inside '#ifdef' and inside an 'extern "C"' block are extracted.
+  constructs: [preproc_ifdef, linkage_specification, DIM-K-3]
+  status: pass
+  files:
+    api/bridge.cpp: |
+      #ifdef ENABLE_TRACE
+      void trace_on() {}
+      #endif
+      extern "C" {
+      int bridge_init(int v) { return v; }
+      }
+      extern "C" int bridge_stop(void) { return 0; }
+  expect:
+    components:
+      - {kind: function, name: trace_on, line: 2}
+      - {kind: function, name: bridge_init, line: 5}
+      - {kind: function, name: bridge_stop, line: 7}
+- id: cpp/kinds/declarations-inside-try-and-if
+  intent: Locals declared inside try, catch and if blocks do not become components.
+  constructs: [try_statement, catch_clause, condition_clause, DIM-K-3, DIM-K-4]
+  status: pass
+  files:
+    app/guard.cpp: |
+      int guarded(int v) {
+          try {
+              int doubled = v * 2;
+              if (int half = v / 2) {
+                  return half + doubled;
+              }
+          } catch (const char *err) {
+              return -1;
+          }
+          return 0;
+      }
+  expect:
+    components:
+      - {kind: function, name: guarded, line: 1, end_line: 11}
+    absent:
+      - {name: doubled}
+      - {name: half}
+      - {name: err}
+- id: cpp/kinds/locals-params-bindings
+  intent: Parameters, locals, structured bindings, range-for variables and lambda captures do not become components.
+  constructs: [structured_binding_declarator, for_range_loop, lambda_capture_specifier, parameter_declaration, DIM-K-4]
+  status: pass
+  files:
+    app/sum.cpp: |
+      #include <map>
+      int sum_map(const std::map<int, int> &m, int bias) {
+          int total = bias;
+          for (const auto &[key, value] : m) {
+              total += key + value;
+          }
+          auto add = [&total](int d) { total += d; };
+          add(1);
+          return total;
+      }
+  expect:
+    components:
+      - {kind: function, name: sum_map, line: 2, end_line: 10, attrs: {parameters: [m, bias]}}
+    absent:
+      - {name: m}
+      - {name: bias}
+      - {name: total}
+      - {name: key}
+      - {name: value}
+      - {name: add}
+      - {name: d}
+    closed_edges: false
+- id: cpp/kinds/name-from-declarator
+  intent: Functions returning a qualified type, a reference or a pointer are named from their declarators, not from the return type.
+  constructs: [function_declarator, reference_declarator, pointer_declarator, qualified_identifier, DIM-K-6]
+  status: pass
+  files:
+    app/names.cpp: |
+      #include <string>
+      struct Config {};
+      std::string label_of(int v) { return "x"; }
+      Config &global_config() { static Config c; return c; }
+      const Config *find_config(const char *key) { return nullptr; }
+  expect:
+    components:
+      - {kind: class, name: Config, line: 2}
+      - {kind: function, name: label_of, line: 3}
+      - {kind: function, name: global_config, line: 4}
+      - {kind: function, name: find_config, line: 5}
+    absent:
+      - {name: string}
+      - {name: c}
+    closed_edges: false
+- id: cpp/kinds/conversion-operator
+  intent: A conversion operator is a method of its class, named after the operator.
+  constructs: [operator_cast, DIM-K-6]
+  status: known_gap
+  gap: A conversion operator is not extracted, because its declarator is an operator_cast with no function_declarator name.
+  files:
+    core/flag.cpp: |
+      class Flag {
+      public:
+          explicit operator bool() const { return on_; }
+      private:
+          bool on_ = false;
+      };
+  expect:
+    components:
+      - {kind: class, name: Flag, line: 1, end_line: 6}
+      - {kind: method, name: operator bool, parent: Flag, line: 3}
+      - {kind: variable, name: on_, parent: Flag, line: 5}
+  current:
+    components:
+      - {kind: class, name: Flag, line: 1, end_line: 6}
+      - {kind: variable, name: on_, parent: Flag, line: 5}
+    absent:
+      - {kind: method}
+- id: cpp/kinds/friend-function
+  intent: A friend function declared in a class and defined out of the class is one free function, not a method of the class.
+  constructs: [friend_declaration, DIM-K-5]
+  status: pass
+  files:
+    math/money.cpp: |
+      class Money {
+          int cents_;
+          friend bool same(const Money &a, const Money &b);
+      };
+      bool same(const Money &a, const Money &b) {
+          return a.cents_ == b.cents_;
+      }
+  expect:
+    components:
+      - {kind: class, name: Money, line: 1, end_line: 4}
+      - {kind: variable, name: cents_, parent: Money, line: 2}
+      - {kind: function, name: same, parent: null, line: 5}
+    absent:
+      - {kind: method, name: same}

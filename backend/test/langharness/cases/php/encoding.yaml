@@ -1,0 +1,235 @@
+- id: php/encoding/utf8-bom
+  intent: A UTF-8 file with a BOM before the opening tag parses with correct names and lines.
+  constructs: [php_tag, DIM-ENC-1]
+  status: pass
+  files:
+    src/Codec.php:
+      encoding: utf-8
+      bom: true
+      text: |
+        <?php
+        // Grüße
+        namespace App\Io;
+        class Codec
+        {
+            public function read() {}
+            public function run() { $this->read(); }
+        }
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 4, end_line: 8}
+      - {kind: method, name: read, parent: Codec, line: 6}
+      - {kind: method, name: run, parent: Codec, line: 7}
+    edges:
+      - {from: {name: run}, to: {name: read}}
+
+- id: php/encoding/latin1-comment
+  intent: A Latin-1 file with a non-ASCII comment still yields its components.
+  constructs: [comment, DIM-ENC-1]
+  status: known_gap
+  gap: Non-UTF-8 files produce no components.
+  files:
+    src/Codec.php:
+      encoding: latin-1
+      text: |
+        <?php
+        // Grüße
+        namespace App\Io;
+        class Codec
+        {
+            public function read() {}
+            public function run() { $this->read(); }
+        }
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 4}
+      - {kind: method, name: read, parent: Codec}
+      - {kind: method, name: run, parent: Codec}
+    edges:
+      - {from: {name: run}, to: {name: read}}
+  current:
+    absent:
+      - {name: Codec}
+      - {name: read}
+      - {name: run}
+
+- id: php/encoding/cp1252-string
+  intent: A Windows-1252 file with curly quotes in a string literal still yields its components.
+  constructs: [string, DIM-ENC-1]
+  status: known_gap
+  gap: Non-UTF-8 files produce no components.
+  files:
+    src/Quote.php:
+      encoding: cp1252
+      text: |
+        <?php
+        namespace App\Io;
+        class Quote
+        {
+            public function text() { return '“quoted” – text'; }
+        }
+  expect:
+    components:
+      - {kind: class, name: Quote, line: 3}
+      - {kind: method, name: text, parent: Quote}
+  current:
+    absent:
+      - {name: Quote}
+      - {name: text}
+
+- id: php/encoding/utf16-le-bom
+  intent: A UTF-16 LE file with a BOM yields its components.
+  constructs: [php_tag, DIM-ENC-1]
+  status: known_gap
+  gap: UTF-16 files produce no components.
+  files:
+    src/Codec.php:
+      encoding: utf-16-le
+      bom: true
+      text: |
+        <?php
+        namespace App\Io;
+        class Codec
+        {
+            public function read() {}
+        }
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 3}
+      - {kind: method, name: read, parent: Codec}
+  current:
+    absent:
+      - {name: Codec}
+      - {name: read}
+
+- id: php/encoding/crlf
+  intent: CRLF line endings give the same components, lines and edges as LF.
+  constructs: [php_tag, DIM-ENC-2]
+  status: pass
+  files:
+    src/Codec.php:
+      newline: crlf
+      text: |
+        <?php
+        namespace App\Io;
+        class Codec
+        {
+            public function read() {}
+            public function run() { $this->read(); }
+        }
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 3, end_line: 7}
+      - {kind: method, name: read, parent: Codec, line: 5}
+      - {kind: method, name: run, parent: Codec, line: 6}
+    edges:
+      - {from: {name: run}, to: {name: read}}
+
+- id: php/encoding/cr-only
+  intent: CR-only line endings give the same line numbers as LF.
+  constructs: [php_tag, DIM-ENC-2]
+  status: known_gap
+  gap: With CR-only line endings every component is reported on line 1.
+  files:
+    src/Codec.php:
+      newline: cr
+      text: |
+        <?php
+        namespace App\Io;
+        class Codec
+        {
+            public function read() {}
+            public function run() { $this->read(); }
+        }
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 3, end_line: 7}
+      - {kind: method, name: read, parent: Codec, line: 5}
+      - {kind: method, name: run, parent: Codec, line: 6}
+    edges:
+      - {from: {name: run}, to: {name: read}}
+  current:
+    components:
+      - {kind: class, name: Codec, line: 1, end_line: 1}
+      - {kind: method, name: read, parent: Codec, line: 1}
+      - {kind: method, name: run, parent: Codec, line: 1}
+    edges:
+      - {from: {name: run}, to: {name: read}}
+  metamorphic_gaps:
+    MR-1: Every line is reported as 1, so prepending lines does not shift them.
+
+- id: php/encoding/mixed-line-endings
+  intent: A file mixing CRLF and LF line endings gives the right line numbers.
+  constructs: [php_tag, DIM-ENC-2]
+  status: pass
+  files:
+    src/Codec.php: "<?php\r\nnamespace App\\Io;\r\nclass Codec\n{\n    public function read() {}\r\n    public function run() { $this->read(); }\n}\n"
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 3, end_line: 7}
+      - {kind: method, name: read, parent: Codec, line: 5}
+      - {kind: method, name: run, parent: Codec, line: 6}
+    edges:
+      - {from: {name: run}, to: {name: read}}
+
+- id: php/encoding/non-ascii-identifiers
+  intent: Non-ASCII namespace, class and method names and a non-ASCII file name are kept intact.
+  constructs: [name, DIM-ENC-3]
+  status: pass
+  files:
+    src/Größe.php: |
+      <?php
+      namespace App\Maße;
+      class Maß
+      {
+          public function größe() { return 1; }
+          public function rechne() { return $this->größe(); }
+      }
+  expect:
+    components:
+      - {kind: class, name: Maß, parent: Maße, file: src/Größe.php}
+      - {kind: method, name: größe, parent: Maß}
+    edges:
+      - {from: {name: rechne}, to: {name: größe}}
+
+- id: php/encoding/empty-and-directive-only-files
+  intent: Empty, comment-only and use-only files produce no components and do not disturb a neighboring file.
+  constructs: [namespace_use_declaration, comment, DIM-ENC-4]
+  status: pass
+  files:
+    src/empty.php: ""
+    src/comment.php: |
+      <?php
+      // Nothing here yet.
+    src/uses.php: |
+      <?php
+      namespace App\Io;
+      use App\Models\User;
+    src/Codec.php: |
+      <?php
+      namespace App\Io;
+      class Codec { public function read() {} }
+  expect:
+    components:
+      - {kind: class, name: Codec}
+      - {kind: method, name: read, parent: Codec}
+    absent:
+      - {file: src/empty.php}
+      - {file: src/comment.php}
+      - {file: src/uses.php}
+
+- id: php/encoding/inline-html-template
+  intent: A function declared inside a PHP block of an HTML template is a component on the right line.
+  constructs: [text, text_interpolation, php_tag, DIM-ENC-4]
+  status: pass
+  files:
+    src/view.php: |
+      <html>
+      <body>
+      <?php function render_title($t) { return $t; } ?>
+      <h1><?= render_title('x') ?></h1>
+      </body>
+      </html>
+  expect:
+    components:
+      - {kind: function, name: render_title, parent: null, line: 3}

@@ -1,0 +1,379 @@
+- id: rust/seeds/calls-in-macro-arguments
+  intent: Calls inside println!, assert! and vec! arguments are edges from the enclosing function.
+  constructs: [macro_invocation, token_tree, DIM-CALL-10]
+  status: known_gap
+  gap: "Macro arguments are an unparsed token_tree, so calls inside println!, assert! and vec! produce no edge."
+  files:
+    src/report.rs: |
+      fn total() -> u32 {
+          3
+      }
+
+      fn check() -> bool {
+          true
+      }
+
+      fn build() -> u32 {
+          7
+      }
+
+      pub fn report() -> Vec<u32> {
+          println!("{}", total());
+          assert!(check());
+          vec![build()]
+      }
+  expect:
+    edges:
+      - {from: {name: report}, to: {name: total}}
+      - {from: {name: report}, to: {name: check}}
+      - {from: {name: report}, to: {name: build}}
+  current:
+    components:
+      - {kind: function, name: total, parent: null, line: 1}
+      - {kind: function, name: check, parent: null, line: 5}
+      - {kind: function, name: build, parent: null, line: 9}
+      - {kind: function, name: report, parent: null, line: 13}
+
+- id: rust/seeds/inline-module-functions
+  intent: Functions in an inline module are functions, not methods of the module.
+  constructs: [mod_item, declaration_list, function_item, DIM-K-2, DIM-K-5]
+  status: known_gap
+  gap: "Functions in an inline mod are stored as methods with the module as parent."
+  metamorphic_gaps:
+    MR-4: "A bare call inside an inline module resolves by module-qualified name only, so a copy of the module in another file takes the edge."
+  files:
+    src/lib.rs: |
+      mod helpers_free {
+          pub fn trim(s: &str) -> &str {
+              s.trim()
+          }
+
+          pub fn shout(s: &str) -> String {
+              trim(s).to_uppercase()
+          }
+      }
+  expect:
+    components:
+      - {kind: function, name: trim, line: 2}
+      - {kind: function, name: shout, line: 6}
+    absent:
+      - {kind: method}
+    edges:
+      - {from: {name: shout}, to: {name: trim}}
+  current:
+    components:
+      - {kind: method, name: trim, parent: helpers_free, line: 2}
+      - {kind: method, name: shout, parent: helpers_free, line: 6}
+    edges:
+      - {from: {name: shout}, to: {name: trim}}
+
+- id: rust/seeds/impl-in-other-file
+  intent: Methods in an impl block in another file attach to the struct, and calls to them resolve.
+  constructs: [impl_item, struct_item, DIM-K-2]
+  status: known_gap
+  gap: Methods in an impl in another file get a parent ID built from that file, which is not the struct component.
+  files:
+    src/model.rs: |
+      pub struct Account {
+          pub balance: i64,
+      }
+    src/account_ops.rs: |
+      use crate::model::Account;
+
+      impl Account {
+          pub fn deposit(&mut self, n: i64) {
+              self.balance += n;
+          }
+
+          pub fn deposit_twice(&mut self, n: i64) {
+              self.deposit(n);
+              self.deposit(n);
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: Account, file: src/model.rs}
+      - {kind: method, name: deposit, parent: Account, file: src/account_ops.rs}
+    edges:
+      - {from: {name: deposit_twice}, to: {name: deposit}}
+  current:
+    components:
+      - {kind: class, name: Account, file: src/model.rs}
+      - {kind: method, name: deposit, parent: Account, file: src/account_ops.rs}
+    edges:
+      - {from: {name: deposit_twice}, to: {name: deposit}}
+    invariants_violated: [INV-3]
+
+- id: rust/seeds/closure-calls-attributed-to-enclosing-fn
+  intent: Calls inside closures passed to iterator adapters belong to the enclosing function.
+  constructs: [closure_expression, closure_parameters, DIM-CALL-9]
+  status: pass
+  files:
+    src/scores.rs: |
+      fn weight(n: u32) -> u32 {
+          n * 2
+      }
+
+      fn keep(n: &u32) -> bool {
+          *n > 1
+      }
+
+      pub fn scores(xs: Vec<u32>) -> Vec<u32> {
+          xs.into_iter().map(|x| weight(x)).filter(|x| keep(x)).collect()
+      }
+  expect:
+    edges:
+      - {from: {name: scores}, to: {name: weight}}
+      - {from: {name: scores}, to: {name: keep}}
+
+- id: rust/seeds/generic-functions
+  intent: Generic functions keep their names, and calls with and without a turbofish reach them.
+  constructs: [type_parameters, generic_function, function_item, DIM-K-6, DIM-CALL-1]
+  status: pass
+  files:
+    src/largest.rs: |
+      pub fn largest<T: PartialOrd + Copy>(xs: &[T]) -> T {
+          let mut best = xs[0];
+          for &x in xs {
+              if x > best {
+                  best = x;
+              }
+          }
+          best
+      }
+
+      pub fn pick() -> i32 {
+          let a = largest(&[1, 2]);
+          let b = largest::<i32>(&[3, 4]);
+          a + b
+      }
+  expect:
+    components:
+      - {kind: function, name: largest, line: 1}
+      - {kind: function, name: pick, line: 11}
+    absent:
+      - {name: T}
+      - {name: best}
+      - {name: a}
+      - {name: b}
+    edges:
+      - {from: {name: pick}, to: {name: largest}}
+
+- id: rust/seeds/enum-with-impl
+  intent: An enum is an enum, its impl methods attach to it, and a self call between them resolves.
+  constructs: [enum_item, enum_variant, enum_variant_list, impl_item, match_expression, DIM-K-5]
+  status: pass
+  files:
+    src/shape.rs: |
+      pub enum Shape {
+          Circle(f64),
+          Square(f64),
+      }
+
+      impl Shape {
+          pub fn area(&self) -> f64 {
+              match self {
+                  Shape::Circle(r) => 3.14 * r * r,
+                  Shape::Square(s) => s * s,
+              }
+          }
+
+          pub fn is_large(&self) -> bool {
+              self.area() > 10.0
+          }
+      }
+  expect:
+    components:
+      - {kind: enum, name: Shape, line: 1}
+      - {kind: method, name: area, parent: Shape, line: 7}
+      - {kind: method, name: is_large, parent: Shape, line: 14}
+    edges:
+      - {from: {name: is_large}, to: {name: area}}
+
+- id: rust/seeds/struct-expression-constructs
+  intent: A struct expression Point { x, y } reaches the Point struct.
+  constructs: [struct_expression, field_initializer_list, field_initializer, DIM-CALL-7]
+  status: known_gap
+  gap: "A struct expression Point { .. } produces no edge to the Point struct."
+  files:
+    src/point.rs: |
+      pub struct Point {
+          pub x: i32,
+          pub y: i32,
+      }
+
+      pub fn origin() -> Point {
+          Point { x: 0, y: 0 }
+      }
+  expect:
+    edges:
+      - {from: {name: origin}, to: {name: Point}}
+  current:
+    components:
+      - {kind: class, name: Point, parent: null, line: 1}
+      - {kind: function, name: origin, parent: null, line: 6}
+
+- id: rust/seeds/associated-function-vs-method
+  intent: An associated function without self is static and a method with self is not.
+  constructs: [self_parameter, function_item, impl_item, DIM-K-5]
+  status: pass
+  files:
+    src/stack.rs: |
+      pub struct Stack {
+          items: Vec<u32>,
+      }
+
+      impl Stack {
+          pub fn empty() -> Stack {
+              Stack { items: Vec::new() }
+          }
+
+          pub fn len(&self) -> usize {
+              self.items.len()
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: empty, parent: Stack, attrs: {is_static: true}}
+      - {kind: method, name: len, parent: Stack, attrs: {is_static: false}}
+    open_callers:
+      - {name: empty}
+
+- id: rust/seeds/visibility-modifiers
+  intent: pub is public, pub(crate) is crate-scoped (package), and no modifier is private.
+  constructs: [visibility_modifier, crate, DIM-CALL-14]
+  status: pass
+  files:
+    src/access.rs: |
+      pub fn open() -> bool {
+          gate()
+      }
+
+      pub(crate) fn gate() -> bool {
+          secret()
+      }
+
+      fn secret() -> bool {
+          true
+      }
+  expect:
+    components:
+      - {kind: function, name: open, attrs: {visibility: public}}
+      - {kind: function, name: gate, attrs: {visibility: package}}
+      - {kind: function, name: secret, attrs: {visibility: private}}
+    edges:
+      - {from: {name: open}, to: {name: gate}}
+      - {from: {name: gate}, to: {name: secret}}
+
+- id: rust/seeds/trait-default-method
+  intent: A trait default method is a method of the trait, and its self call reaches the trait's required method.
+  constructs: [trait_item, function_signature_item, function_item, DIM-K-2, DIM-CALL-2]
+  status: pass
+  files:
+    src/named.rs: |
+      pub trait Named {
+          fn name(&self) -> String;
+
+          fn greeting(&self) -> String {
+              let n = self.name();
+              n + "!"
+          }
+
+          fn label(&self) -> String {
+              self.name()
+          }
+      }
+  expect:
+    components:
+      - {kind: interface, name: Named, line: 1}
+      - {kind: method, name: name, parent: Named, line: 2, attrs: {is_abstract: true}}
+      - {kind: method, name: greeting, parent: Named, line: 4}
+      - {kind: method, name: label, parent: Named, line: 9}
+    edges:
+      - {from: {name: greeting}, to: {name: name}}
+      - {from: {name: label}, to: {name: name}}
+
+- id: rust/seeds/type-alias-const-static-union
+  intent: A type alias and a union are classes, and const and static items are constants.
+  constructs: [type_item, union_item, const_item, static_item, DIM-K-1, DIM-K-5]
+  status: pass
+  files:
+    src/items.rs: |
+      pub type Id = u64;
+
+      pub union Bits {
+          i: u32,
+          f: f32,
+      }
+
+      pub const LIMIT: u32 = 10;
+
+      pub static GREETING: &str = "hi";
+  expect:
+    components:
+      - {kind: class, name: Id, line: 1}
+      - {kind: class, name: Bits, line: 3}
+      - {kind: constant, name: LIMIT, line: 8}
+      - {kind: constant, name: GREETING, line: 10, attrs: {is_static: true}}
+
+- id: rust/seeds/let-bindings-not-components
+  intent: let bindings, destructured patterns and parameters are not components.
+  constructs: [let_declaration, tuple_pattern, struct_pattern, parameter, DIM-K-4]
+  status: pass
+  files:
+    src/locals.rs: |
+      pub struct Pair {
+          pub a: u32,
+          pub b: u32,
+      }
+
+      pub fn sum(pair: Pair, extra: u32) -> u32 {
+          let Pair { a, b } = pair;
+          let (left, right) = (a, b);
+          let total = left + right + extra;
+          total
+      }
+  expect:
+    components:
+      - {kind: function, name: sum}
+    absent:
+      - {name: pair}
+      - {name: extra}
+      - {name: left}
+      - {name: right}
+      - {name: total}
+      - {name: a, kind: variable}
+
+- id: rust/seeds/trait-and-struct-e2e
+  intent: A trait, a struct implementing it and a caller are extracted, and a call on a typed parameter reaches the impl method.
+  constructs: [trait_item, impl_item, DIM-K-5]
+  status: pass
+  e2e: true
+  files:
+    src/rsshape.rs: |
+      pub trait RsArea {
+          fn rs_area(&self) -> f64;
+      }
+
+      pub struct RsSquare {
+          rs_side: f64,
+      }
+
+      impl RsArea for RsSquare {
+          fn rs_area(&self) -> f64 {
+              self.rs_side * self.rs_side
+          }
+      }
+
+      pub fn rs_square_area(rs_square_arg: &RsSquare) -> f64 {
+          rs_square_arg.rs_area()
+      }
+  expect:
+    components:
+      - {kind: interface, name: RsArea, line: 1}
+      - {kind: method, name: rs_area, parent: RsArea, line: 2}
+      - {kind: class, name: RsSquare, line: 5}
+      - {kind: method, name: rs_area, parent: RsSquare, line: 10}
+      - {kind: function, name: rs_square_area, line: 15}
+    edges:
+      - {from: {name: rs_square_area}, to: {name: rs_area, parent: RsSquare}}

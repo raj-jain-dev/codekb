@@ -1,0 +1,674 @@
+- id: csharp/calls/bare-same-class
+  intent: A bare call to a method of the same class links to it.
+  constructs: [invocation_expression, method_declaration, DIM-CALL-1]
+  status: pass
+  files:
+    src/Ledger.cs: |
+      namespace Acme.Books
+      {
+          public class Ledger
+          {
+              public void Audit() {}
+              public void Post() { Audit(); }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Post}, to: {name: Audit}}
+
+- id: csharp/calls/bare-inherited-other-file
+  intent: A bare call to a method inherited from a base class declared in another file links to the base method.
+  constructs: [invocation_expression, base_list, DIM-CALL-1]
+  status: pass
+  files:
+    src/BaseJob.cs: |
+      namespace Acme.Jobs
+      {
+          public class BaseJob
+          {
+              public void Prepare() {}
+          }
+      }
+    src/Job.cs: |
+      namespace Acme.Jobs
+      {
+          public class Job : BaseJob
+          {
+              public void Execute() { Prepare(); }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Execute}, to: {name: Prepare}}
+  metamorphic_gaps:
+    MR-4: The bare call Prepare() ignores namespaces and is relinked to the shadow namespace's BaseJob.Prepare.
+
+- id: csharp/calls/this-call
+  intent: this.Save() links to the enclosing class's Save, not to a same-named method in another class.
+  constructs: [member_access_expression, invocation_expression, DIM-CALL-2]
+  status: known_gap
+  gap: this.Save() produces no edge.
+  files:
+    src/Stores.cs: |
+      namespace Acme.Stores
+      {
+          public class UserStore
+          {
+              public void Save() {}
+              public void Commit() { this.Save(); }
+          }
+          public class OrderStore
+          {
+              public void Save() {}
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Commit}, to: {name: Save, parent: UserStore}}
+    no_edges:
+      - {from: {name: Commit}, to: {name: Save, parent: OrderStore}}
+  current:
+    edges: []
+
+- id: csharp/calls/base-call-overridden
+  intent: base.Save() inside an override links to the base class's Save, not to the override itself or another class's Save.
+  constructs: [member_access_expression, invocation_expression, DIM-CALL-3]
+  status: known_gap
+  gap: base.Save() produces no edge.
+  files:
+    src/Repos.cs: |
+      namespace Acme.Data
+      {
+          public class BaseRepo
+          {
+              public virtual void Save() {}
+          }
+          public class UserRepo : BaseRepo
+          {
+              public override void Save() { base.Save(); }
+          }
+          public class OrderRepo
+          {
+              public void Save() {}
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Save, parent: UserRepo}, to: {name: Save, parent: BaseRepo}}
+    no_edges:
+      - {from: {name: Save, parent: UserRepo}, to: {name: Save, parent: OrderRepo}}
+  current:
+    edges: []
+
+- id: csharp/calls/base-call-not-overridden
+  intent: base.Load() from a subclass that does not override Load links to the base class's Load.
+  constructs: [member_access_expression, invocation_expression, DIM-CALL-3]
+  status: known_gap
+  gap: base.Load() produces no edge even when the name is unique in the repository.
+  files:
+    src/Repos.cs: |
+      namespace Acme.Data
+      {
+          public class BaseRepo
+          {
+              public void Load() {}
+          }
+          public class UserRepo : BaseRepo
+          {
+              public void Refresh() { base.Load(); }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Refresh}, to: {name: Load}}
+  current:
+    edges: []
+
+- id: csharp/calls/static-class-call
+  intent: Clock.Now() links to Clock.Now, not to a same-named static method of the calling class.
+  constructs: [member_access_expression, invocation_expression, DIM-CALL-4]
+  status: pass
+  e2e: true
+  files:
+    src/CsClock.cs: |
+      namespace CsAcme.Time
+      {
+          public static class CsClock
+          {
+              public static long CsClockNow() { return 0; }
+          }
+          public class CsTimer
+          {
+              public static long CsClockNow() { return 1; }
+              public long CsTimerStart() { return CsClock.CsClockNow(); }
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: CsClockNow, parent: CsClock, attrs: {is_static: true}}
+      - {kind: method, name: CsClockNow, parent: CsTimer, attrs: {is_static: true}}
+    edges:
+      - {from: {name: CsTimerStart}, to: {name: CsClockNow, parent: CsClock}}
+    no_edges:
+      - {from: {name: CsTimerStart}, to: {name: CsClockNow, parent: CsTimer}}
+
+- id: csharp/calls/static-call-other-file
+  intent: A static call Audit.Record() to a class in another file links to it.
+  constructs: [member_access_expression, invocation_expression, DIM-CALL-4, DIM-CALL-1]
+  status: pass
+  files:
+    src/Ledger.cs: |
+      namespace Acme.Books
+      {
+          public class Ledger
+          {
+              public void Post() { Audit.Record(); }
+          }
+      }
+    src/Audit.cs: |
+      namespace Acme.Books
+      {
+          public static class Audit
+          {
+              public static void Record() {}
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Post}, to: {name: Record}}
+
+- id: csharp/calls/namespace-qualified-static
+  intent: A fully qualified static call Acme.Util.MathUtil.Clamp(v) links to Clamp.
+  constructs: [member_access_expression, qualified_name, DIM-CALL-4]
+  status: known_gap
+  gap: A namespace-qualified static call produces no edge.
+  files:
+    src/Util.cs: |
+      namespace Acme.Util
+      {
+          public static class MathUtil
+          {
+              public static int Clamp(int v) { return v; }
+          }
+      }
+    src/Pricing.cs: |
+      namespace Acme.Shop
+      {
+          public class Pricing
+          {
+              public int Price(int v) { return Acme.Util.MathUtil.Clamp(v); }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Price}, to: {name: Clamp}}
+  current:
+    edges: []
+
+- id: csharp/calls/using-static
+  intent: With using static, a bare call to an imported static method links to it.
+  constructs: [using_directive, invocation_expression, DIM-CALL-5]
+  status: pass
+  files:
+    src/Util/MathUtil.cs: |
+      namespace Acme.Util
+      {
+          public static class MathUtil
+          {
+              public static int Clamp(int v) { return v; }
+          }
+      }
+    src/Pricing.cs: |
+      using static Acme.Util.MathUtil;
+      namespace Acme.Shop
+      {
+          public class Pricing
+          {
+              public int Price(int v) { return Clamp(v); }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Price}, to: {name: Clamp}}
+  metamorphic_gaps:
+    MR-4: The using static directive is not read; Clamp(v) resolves by bare name and is relinked to the shadow namespace's Clamp.
+
+- id: csharp/calls/using-alias
+  intent: A call through a using alias (using M = Acme.Util.MathUtil; M.Clamp(v)) links to the aliased class's method.
+  constructs: [using_directive, member_access_expression, DIM-CALL-5]
+  status: known_gap
+  gap: Using aliases are not read; M.Clamp(v) produces no edge.
+  files:
+    src/Util/MathUtil.cs: |
+      namespace Acme.Util
+      {
+          public static class MathUtil
+          {
+              public static int Clamp(int v) { return v; }
+          }
+      }
+    src/Pricing.cs: |
+      using M = Acme.Util.MathUtil;
+      namespace Acme.Shop
+      {
+          public class Pricing
+          {
+              public int Price(int v) { return M.Clamp(v); }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Price}, to: {name: Clamp}}
+  current:
+    edges: []
+
+- id: csharp/calls/typed-parameter
+  intent: A call on a parameter declared with a repository type links to that type's method.
+  constructs: [parameter, member_access_expression, DIM-CALL-6]
+  status: known_gap
+  gap: repo.Find() on a parameter of type Repo produces no edge.
+  files:
+    src/Finder.cs: |
+      namespace Acme.Data
+      {
+          public class Repo
+          {
+              public Repo Find() { return this; }
+          }
+          public class Finder
+          {
+              public void Look(Repo repo) { repo.Find(); }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Look}, to: {name: Find}}
+  current:
+    edges: []
+
+- id: csharp/calls/typed-field
+  intent: A call on a field declared with a repository type links to that type's method.
+  constructs: [field_declaration, member_access_expression, DIM-CALL-6]
+  status: known_gap
+  gap: repo.Find() on a field of type Repo produces no edge.
+  files:
+    src/Finder.cs: |
+      namespace Acme.Data
+      {
+          public class Repo
+          {
+              public Repo Find() { return this; }
+          }
+          public class Finder
+          {
+              private Repo repo;
+              public void Look() { repo.Find(); }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Look}, to: {name: Find}}
+  current:
+    edges: []
+
+- id: csharp/calls/typed-local
+  intent: A call on a local initialized with new Repo() links to Repo's method.
+  constructs: [local_declaration_statement, object_creation_expression, DIM-CALL-6]
+  status: known_gap
+  gap: r.Find() on a local of type Repo produces no edge, and new Repo() produces no edge either.
+  files:
+    src/Finder.cs: |
+      namespace Acme.Data
+      {
+          public class Repo
+          {
+              public Repo Find() { return this; }
+          }
+          public class Finder
+          {
+              public void Look() { var r = new Repo(); r.Find(); }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Look}, to: {name: Find}}
+      - {from: {name: Look}, to: {kind: class, name: Repo}}
+  current:
+    edges: []
+
+- id: csharp/calls/null-conditional
+  intent: A null-conditional call repo?.Find() on a typed field links to Find.
+  constructs: [conditional_access_expression, member_binding_expression, DIM-CALL-6]
+  status: known_gap
+  gap: repo?.Find() produces no edge.
+  files:
+    src/Finder.cs: |
+      namespace Acme.Data
+      {
+          public class Repo
+          {
+              public Repo Find() { return this; }
+          }
+          public class Finder
+          {
+              private Repo repo;
+              public void Look() { repo?.Find(); }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Look}, to: {name: Find}}
+  current:
+    edges: []
+
+- id: csharp/calls/object-creation
+  intent: new Widget() links to the Widget class, as CodeKB models constructor calls in other languages.
+  constructs: [object_creation_expression, DIM-CALL-7]
+  status: known_gap
+  gap: new Widget() produces no edge.
+  files:
+    src/Factory.cs: |
+      namespace Acme.Ui
+      {
+          public class Widget
+          {
+              public Widget() {}
+          }
+          public class Factory
+          {
+              public Widget Make() { return new Widget(); }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Make}, to: {kind: class, name: Widget}}
+  current:
+    edges: []
+
+- id: csharp/calls/constructor-body
+  intent: A call inside a constructor body links from the constructor.
+  constructs: [constructor_declaration, invocation_expression, DIM-CALL-8]
+  status: known_gap
+  gap: Calls inside constructors produce no edge.
+  files:
+    src/Account.cs: |
+      namespace Acme.Bank
+      {
+          public class Account
+          {
+              public Account(int id) { Validate(id); }
+              public void Validate(int id) {}
+          }
+      }
+  expect:
+    components:
+      - {kind: constructor, name: Account, parent: Account}
+    edges:
+      - {from: {kind: constructor, name: Account}, to: {name: Validate}}
+  current:
+    components:
+      - {kind: constructor, name: Account, parent: Account}
+    edges: []
+
+- id: csharp/calls/constructor-initializers
+  intent: 'The initializer ": base(id)" links to the base class constructor and ": this(0)" links to the sibling constructor.'
+  constructs: [constructor_initializer, constructor_declaration, DIM-CALL-8, DIM-CALL-3]
+  status: known_gap
+  gap: Constructor initializers produce no edges.
+  files:
+    src/Accounts.cs: |
+      namespace Acme.Bank
+      {
+          public class Account
+          {
+              public Account(int id) {}
+          }
+          public class Savings : Account
+          {
+              public Savings(int id) : base(id) {}
+              public Savings() : this(0) {}
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Savings, line: 9}, to: {kind: constructor, name: Account}}
+      - {from: {name: Savings, line: 10}, to: {name: Savings, line: 9}}
+  current:
+    components:
+      - {kind: constructor, name: Savings, line: 9}
+      - {kind: constructor, name: Savings, line: 10}
+    edges: []
+
+- id: csharp/calls/property-accessors
+  intent: Calls inside a property's get and set accessors link from the property.
+  constructs: [property_declaration, accessor_declaration, DIM-CALL-8]
+  status: known_gap
+  gap: Properties are variables and their accessor bodies are not scanned, so neither call produces an edge.
+  files:
+    src/Cart.cs: |
+      namespace Acme.Shop
+      {
+          public class Cart
+          {
+              private int count;
+              public int Compute() { return 3; }
+              public void Notify() {}
+              public int Count
+              {
+                  get { return Compute(); }
+                  set { count = value; Notify(); }
+              }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Count}, to: {name: Compute}}
+      - {from: {name: Count}, to: {name: Notify}}
+  current:
+    components:
+      - {kind: variable, name: Count, parent: Cart}
+    edges: []
+
+- id: csharp/calls/expression-bodied-property
+  intent: A call in an expression-bodied property (int Total => Compute();) links from the property.
+  constructs: [property_declaration, arrow_expression_clause, DIM-CALL-8]
+  status: known_gap
+  gap: The expression body of a property is not scanned for calls.
+  files:
+    src/Basket.cs: |
+      namespace Acme.Shop
+      {
+          public class Basket
+          {
+              public int Compute() { return 3; }
+              public int Total => Compute();
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Total}, to: {name: Compute}}
+  current:
+    components:
+      - {kind: variable, name: Total, parent: Basket}
+    edges: []
+
+- id: csharp/calls/expression-bodied-method
+  intent: A call in an expression-bodied method links from the method.
+  constructs: [method_declaration, arrow_expression_clause, DIM-CALL-1]
+  status: pass
+  files:
+    src/Basket.cs: |
+      namespace Acme.Shop
+      {
+          public class Basket
+          {
+              public int Compute() => 3;
+              public int Double() => Compute() * 2;
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Double}, to: {name: Compute}}
+
+- id: csharp/calls/local-function
+  intent: A local function is a nested function of its method; the method's call to it and its own call to a class method both link.
+  constructs: [local_function_statement, DIM-CALL-9, DIM-K-2]
+  status: known_gap
+  gap: The local function is not extracted, and both the call to it and the call made inside it are lost.
+  files:
+    src/Calc.cs: |
+      namespace Acme.Math
+      {
+          public class Calc
+          {
+              public int Helper(int x) { return x; }
+              public int Sum(int a)
+              {
+                  int Twice(int v) { return Helper(v) * 2; }
+                  return Twice(a);
+              }
+          }
+      }
+  expect:
+    components:
+      - {kind: function, name: Twice, parent: Sum}
+    edges:
+      - {from: {name: Sum}, to: {name: Twice}}
+      - {from: {name: Twice}, to: {name: Helper}}
+  current:
+    absent:
+      - {name: Twice}
+    edges: []
+
+- id: csharp/calls/string-interpolation
+  intent: A call inside an interpolated string links from the enclosing method.
+  constructs: [interpolated_string_expression, interpolation]
+  status: pass
+  files:
+    src/Fmt.cs: |
+      namespace Acme.Text
+      {
+          public class Fmt
+          {
+              public string Name() { return "a"; }
+              public string Show() { return $"name={Name()}"; }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Show}, to: {name: Name}}
+
+- id: csharp/calls/generic-method
+  intent: A call to a generic method with explicit type arguments links to it.
+  constructs: [generic_name, invocation_expression, DIM-CALL-1]
+  status: pass
+  files:
+    src/Mapper.cs: |
+      namespace Acme.Core
+      {
+          public class Mapper
+          {
+              public T Map<T>(object o) { return default; }
+              public void Use() { Map<int>(1); }
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: Map, parent: Mapper}
+    edges:
+      - {from: {name: Use}, to: {name: Map}}
+
+- id: csharp/calls/interface-default-method
+  intent: A default interface method calling an abstract member of the same interface links to it.
+  constructs: [interface_declaration, method_declaration, DIM-CALL-1]
+  status: pass
+  files:
+    src/Greeter.cs: |
+      namespace Acme.Text
+      {
+          public interface IGreeter
+          {
+              string Name();
+              string Greet() { return "hi " + Name(); }
+          }
+      }
+  expect:
+    components:
+      - {kind: interface, name: IGreeter}
+      - {kind: method, name: Name, parent: IGreeter}
+      - {kind: method, name: Greet, parent: IGreeter}
+    edges:
+      - {from: {name: Greet}, to: {name: Name}}
+
+- id: csharp/calls/extension-method-calls
+  intent: Calls of extension methods resolve by the receiver's declared type to the matching extension class.
+  constructs: [member_access_expression, parameter, DIM-ID-7, DIM-CALL-6]
+  status: known_gap
+  gap: Extension-method calls produce no edge.
+  files:
+    src/Ext.cs: |
+      namespace Acme.Text
+      {
+          public static class StringExt
+          {
+              public static string Slug(this string s) { return s; }
+          }
+          public static class IntExt
+          {
+              public static string Slug(this int n) { return ""; }
+          }
+          public class Page
+          {
+              public string Title(string t, int n) { return t.Slug() + n.Slug(); }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: Title}, to: {name: Slug, parent: StringExt}}
+      - {from: {name: Title}, to: {name: Slug, parent: IntExt}}
+  current:
+    edges: []
+
+- id: csharp/calls/external-same-name
+  intent: Console.WriteLine does not link to a repository method that happens to be named WriteLine.
+  constructs: [member_access_expression, DIM-CALL-13]
+  status: pass
+  files:
+    src/Log.cs: |
+      using System;
+      namespace Acme.Logging
+      {
+          public class Printer
+          {
+              public void WriteLine(string s) {}
+          }
+          public class Report
+          {
+              public void Show() { Console.WriteLine("x"); }
+          }
+      }
+  expect:
+    no_edges:
+      - {from: {name: Show}, to: {name: WriteLine}}
+
+- id: csharp/calls/recursion
+  intent: Mutual recursion links both ways; a direct self-call adds no self-edge, as CodeKB excludes self-calls.
+  constructs: [invocation_expression, DIM-CALL-15]
+  status: pass
+  files:
+    src/Tree.cs: |
+      namespace Acme.Core
+      {
+          public class Tree
+          {
+              public int Depth(int n) { return n == 0 ? 0 : Depth(n - 1); }
+              public bool IsEven(int n) { return n == 0 || IsOdd(n - 1); }
+              public bool IsOdd(int n) { return n != 0 && IsEven(n - 1); }
+          }
+      }
+  expect:
+    edges:
+      - {from: {name: IsEven}, to: {name: IsOdd}}
+      - {from: {name: IsOdd}, to: {name: IsEven}}
+  metamorphic_gaps:
+    MR-4: The self-call Depth(n - 1) is relinked to the shadow namespace's Depth.

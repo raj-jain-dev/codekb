@@ -1,0 +1,731 @@
+- id: go/calls/bare-call-same-file
+  intent: A bare call to a function in the same file reaches it.
+  constructs: [call_expression, function_declaration, DIM-CALL-1]
+  status: pass
+  e2e: true
+  files:
+    goinvoice/invoice.go: |
+      package goinvoice
+
+      func goInvoiceTax(goAmount int) int {
+      	return goAmount / 10
+      }
+
+      func GoInvoiceTotal(goAmount int) int {
+      	return goAmount + goInvoiceTax(goAmount)
+      }
+  expect:
+    components:
+      - {kind: function, name: goInvoiceTax, line: 3}
+      - {kind: function, name: GoInvoiceTotal, line: 7}
+    edges:
+      - {from: {name: GoInvoiceTotal}, to: {name: goInvoiceTax}}
+
+- id: go/calls/bare-call-other-file-same-package
+  intent: A bare call to a function declared in another file of the same package reaches it.
+  constructs: [call_expression, DIM-CALL-1]
+  status: pass
+  metamorphic_gaps:
+    MR-4: "With a copy of the package in another directory, the bare call resolves to the copy's validate instead of the same-package one."
+  files:
+    orders/place.go: |
+      package orders
+
+      func Place(id string) bool {
+      	return validate(id)
+      }
+    orders/validate.go: |
+      package orders
+
+      func validate(id string) bool {
+      	return id != ""
+      }
+  expect:
+    edges:
+      - {from: {name: Place}, to: {name: validate}}
+
+- id: go/calls/bare-call-prefers-own-package
+  intent: A bare call to a function in another file of the same package does not reach a same-named function in another package.
+  constructs: [call_expression, DIM-CALL-1, DIM-ID-2]
+  status: known_gap
+  gap: "A bare call in package orders resolves to validate in package accounts instead of the same-package validate in another file."
+  metamorphic_gaps:
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-8a: "The refresh registers files in a different order than a full index, so the bare call resolves to a different validate."
+    MR-4: "The bare call picks whichever same-named validate registers last, so adding copies moves the edge to a copy."
+  files:
+    orders/place.go: |
+      package orders
+
+      func Place(id string) bool {
+      	return validate(id)
+      }
+    orders/validate.go: |
+      package orders
+
+      func validate(id string) bool {
+      	return id != ""
+      }
+    accounts/validate.go: |
+      package accounts
+
+      func validate(id string) bool {
+      	return len(id) > 3
+      }
+  expect:
+    edges:
+      - {from: {name: Place}, to: {name: validate, file: orders/validate.go}}
+    no_edges:
+      - {from: {name: Place}, to: {name: validate, file: accounts/validate.go}}
+  current:
+    components:
+      - {kind: function, name: validate, parent: null, file: accounts/validate.go, line: 3}
+      - {kind: function, name: Place, parent: null, file: orders/place.go, line: 3}
+      - {kind: function, name: validate, parent: null, file: orders/validate.go, line: 3}
+    edges:
+      - {from: {name: Place}, to: {name: validate, file: accounts/validate.go, line: 3}}
+
+- id: go/calls/receiver-call-not-other-type
+  intent: s.load() on a *Service receiver reaches Service.load, not Repo.load.
+  constructs: [method_declaration, selector_expression, DIM-CALL-2]
+  status: known_gap
+  gap: "s.load() on a pointer receiver produces no edge, because Go methods have no parent and the receiver type is not tracked."
+  files:
+    app/service.go: |
+      package app
+
+      type Repo struct{}
+
+      func (r *Repo) load() string {
+      	return "repo"
+      }
+
+      type Service struct{}
+
+      func (s *Service) load() string {
+      	return "service"
+      }
+
+      func (s *Service) Run() string {
+      	return s.load()
+      }
+  expect:
+    edges:
+      - {from: {name: Run}, to: {name: load, line: 11}}
+    no_edges:
+      - {from: {name: Run}, to: {name: load, line: 5}}
+  current:
+    components:
+      - {kind: constant, name: Repo, parent: null, line: 3}
+      - {kind: method, name: load, parent: null, line: 5}
+      - {kind: constant, name: Service, parent: null, line: 9}
+      - {kind: method, name: load, parent: null, line: 11}
+      - {kind: method, name: Run, parent: null, line: 15}
+
+- id: go/calls/value-receiver-call
+  intent: A call through a value receiver reaches the method of the receiver's type.
+  constructs: [method_declaration, selector_expression, DIM-CALL-2]
+  status: known_gap
+  gap: "p.norm() on a value receiver produces no edge."
+  files:
+    geo/point.go: |
+      package geo
+
+      type Point struct {
+      	X, Y int
+      }
+
+      func (p Point) norm() int {
+      	return p.X*p.X + p.Y*p.Y
+      }
+
+      func (p Point) Far() bool {
+      	return p.norm() > 100
+      }
+  expect:
+    edges:
+      - {from: {name: Far}, to: {name: norm}}
+  current:
+    components:
+      - {kind: constant, name: Point, parent: null, line: 3}
+      - {kind: method, name: norm, parent: null, line: 7}
+      - {kind: method, name: Far, parent: null, line: 11}
+
+- id: go/calls/qualified-cross-package
+  intent: billing.Total() through an import reaches Total in package billing, not a same-named function elsewhere.
+  constructs: [import_declaration, import_spec, selector_expression, DIM-CALL-4, DIM-CALL-5]
+  status: known_gap
+  gap: "billing.Total() through an import produces no edge; package-qualified calls are not resolved."
+  files:
+    go.mod: |
+      module example.com/shop
+    billing/total.go: |
+      package billing
+
+      func Total(n int) int {
+      	return n * 2
+      }
+    report/total.go: |
+      package report
+
+      func Total(n int) int {
+      	return n
+      }
+    checkout/checkout.go: |
+      package checkout
+
+      import "example.com/shop/billing"
+
+      func Pay(n int) int {
+      	return billing.Total(n)
+      }
+  expect:
+    edges:
+      - {from: {name: Pay}, to: {name: Total, file: billing/total.go}}
+    no_edges:
+      - {from: {name: Pay}, to: {name: Total, file: report/total.go}}
+  current:
+    components:
+      - {kind: function, name: Pay, parent: null, file: checkout/checkout.go, line: 5}
+      - {kind: function, name: Total, parent: null, file: report/total.go, line: 3}
+      - {kind: function, name: Total, parent: null, file: billing/total.go, line: 3}
+
+- id: go/calls/import-alias
+  intent: A call through an aliased import reaches the function in the aliased package.
+  constructs: [import_spec, DIM-CALL-5]
+  status: known_gap
+  gap: "bl.Charge() through an aliased import produces no edge."
+  files:
+    go.mod: |
+      module example.com/shop
+    billing/charge.go: |
+      package billing
+
+      func Charge(n int) int {
+      	return n
+      }
+    checkout/pay.go: |
+      package checkout
+
+      import bl "example.com/shop/billing"
+
+      func Pay(n int) int {
+      	return bl.Charge(n)
+      }
+  expect:
+    edges:
+      - {from: {name: Pay}, to: {name: Charge}}
+  current:
+    components:
+      - {kind: function, name: Pay, parent: null, file: checkout/pay.go, line: 5}
+      - {kind: function, name: Charge, parent: null, file: billing/charge.go, line: 3}
+
+- id: go/calls/typed-pointer-parameter
+  intent: repo.Load() on a parameter typed *Repo reaches Repo.Load, not Cache.Load.
+  constructs: [parameter_declaration, pointer_type, selector_expression, DIM-CALL-6]
+  status: known_gap
+  gap: "repo.Load() on a parameter typed *Repo produces no edge."
+  files:
+    store/use.go: |
+      package store
+
+      type Repo struct{}
+      type Cache struct{}
+
+      func (r *Repo) Load() string { return "repo" }
+      func (c *Cache) Load() string { return "cache" }
+
+      func Use(repo *Repo) string {
+      	return repo.Load()
+      }
+  expect:
+    edges:
+      - {from: {name: Use}, to: {name: Load, line: 6}}
+    no_edges:
+      - {from: {name: Use}, to: {name: Load, line: 7}}
+  current:
+    components:
+      - {kind: constant, name: Repo, parent: null, line: 3}
+      - {kind: constant, name: Cache, parent: null, line: 4}
+      - {kind: method, name: Load, parent: null, line: 6}
+      - {kind: method, name: Load, parent: null, line: 7}
+      - {kind: function, name: Use, parent: null, line: 9}
+
+- id: go/calls/local-from-composite-literal
+  intent: r.Load() on r := &Repo{} reaches Repo.Load, not Cache.Load.
+  constructs: [short_var_declaration, composite_literal, unary_expression, DIM-CALL-6]
+  status: known_gap
+  gap: "r.Load() on r := &Repo{} produces no edge."
+  files:
+    store/local.go: |
+      package store
+
+      type Repo struct{}
+      type Cache struct{}
+
+      func (r *Repo) Load() string { return "repo" }
+      func (c *Cache) Load() string { return "cache" }
+
+      func Fetch() string {
+      	r := &Repo{}
+      	return r.Load()
+      }
+  expect:
+    edges:
+      - {from: {name: Fetch}, to: {name: Load, line: 6}}
+    no_edges:
+      - {from: {name: Fetch}, to: {name: Load, line: 7}}
+  current:
+    components:
+      - {kind: constant, name: Repo, parent: null, line: 3}
+      - {kind: constant, name: Cache, parent: null, line: 4}
+      - {kind: method, name: Load, parent: null, line: 6}
+      - {kind: method, name: Load, parent: null, line: 7}
+      - {kind: function, name: Fetch, parent: null, line: 9}
+
+- id: go/calls/typed-struct-field
+  intent: s.repo.Load() on a field typed *Repo reaches Repo.Load, not Cache.Load.
+  constructs: [field_declaration, selector_expression, DIM-CALL-6]
+  status: known_gap
+  gap: "s.repo.Load() on a field typed *Repo produces no edge."
+  files:
+    store/field.go: |
+      package store
+
+      type Repo struct{}
+      type Cache struct{}
+
+      func (r *Repo) Load() string { return "repo" }
+      func (c *Cache) Load() string { return "cache" }
+
+      type Service struct {
+      	repo *Repo
+      }
+
+      func (s *Service) Get() string {
+      	return s.repo.Load()
+      }
+  expect:
+    edges:
+      - {from: {name: Get}, to: {name: Load, line: 6}}
+    no_edges:
+      - {from: {name: Get}, to: {name: Load, line: 7}}
+  current:
+    components:
+      - {kind: constant, name: Repo, parent: null, line: 3}
+      - {kind: constant, name: Cache, parent: null, line: 4}
+      - {kind: method, name: Load, parent: null, line: 6}
+      - {kind: method, name: Load, parent: null, line: 7}
+      - {kind: constant, name: Service, parent: null, line: 9}
+      - {kind: method, name: Get, parent: null, line: 13}
+
+- id: go/calls/constructor-function-and-literal
+  intent: NewClient() reaches the constructor function, and a Client{} composite literal reaches the Client type.
+  constructs: [composite_literal, call_expression, DIM-CALL-7]
+  status: known_gap
+  gap: "A composite literal Client{} produces no edge to the Client type."
+  files:
+    net/client.go: |
+      package net
+
+      type Client struct {
+      	Host string
+      }
+
+      func NewClient(host string) *Client {
+      	return &Client{Host: host}
+      }
+
+      func Connect() *Client {
+      	return NewClient("localhost")
+      }
+  expect:
+    edges:
+      - {from: {name: Connect}, to: {name: NewClient}}
+      - {from: {name: NewClient}, to: {name: Client}}
+  current:
+    components:
+      - {kind: constant, name: Client, parent: null, line: 3}
+      - {kind: function, name: NewClient, parent: null, line: 7}
+      - {kind: function, name: Connect, parent: null, line: 11}
+    edges:
+      - {from: {name: Connect}, to: {name: NewClient}}
+
+- id: go/calls/init-calls
+  intent: Calls inside init() are attributed to init.
+  constructs: [function_declaration, DIM-CALL-8]
+  status: pass
+  files:
+    boot/boot.go: |
+      package boot
+
+      func loadDefaults() {}
+
+      func init() {
+      	loadDefaults()
+      }
+  expect:
+    edges:
+      - {from: {name: init}, to: {name: loadDefaults}}
+
+- id: go/calls/package-var-initializer
+  intent: A call in a package-level var initializer is not attributed to an unrelated function.
+  constructs: [var_spec, call_expression, DIM-CALL-8]
+  status: pass
+  files:
+    boot/client.go: |
+      package boot
+
+      func newPool() int {
+      	return 4
+      }
+
+      var pool = newPool()
+
+      func Size() int {
+      	return pool
+      }
+  expect:
+    components:
+      - {kind: variable, name: pool}
+    no_edges:
+      - {from: {name: Size}, to: {name: newPool}}
+    open_callers:
+      - {name: pool}
+
+- id: go/calls/goroutine-and-defer
+  intent: Calls in a goroutine literal, a go statement and a defer are attributed to the enclosing function.
+  constructs: [go_statement, defer_statement, func_literal, DIM-CALL-9]
+  status: pass
+  files:
+    worker/worker.go: |
+      package worker
+
+      func work() {}
+      func poll() {}
+      func cleanup() {}
+
+      func Start() {
+      	defer cleanup()
+      	go poll()
+      	go func() {
+      		work()
+      	}()
+      }
+  expect:
+    edges:
+      - {from: {name: Start}, to: {name: cleanup}}
+      - {from: {name: Start}, to: {name: poll}}
+      - {from: {name: Start}, to: {name: work}}
+
+- id: go/calls/callback-literal-argument
+  intent: A call inside a function literal passed as an argument is attributed to the enclosing function.
+  constructs: [func_literal, argument_list, DIM-CALL-9]
+  status: pass
+  files:
+    mathx/apply.go: |
+      package mathx
+
+      func double(x int) int { return x * 2 }
+
+      func apply(xs []int, f func(int) int) []int {
+      	for i := range xs {
+      		xs[i] = f(xs[i])
+      	}
+      	return xs
+      }
+
+      func Doubled(xs []int) []int {
+      	return apply(xs, func(x int) int { return double(x) })
+      }
+  expect:
+    edges:
+      - {from: {name: Doubled}, to: {name: apply}}
+      - {from: {name: Doubled}, to: {name: double}}
+
+- id: go/calls/chained-builder
+  intent: Chained calls on call results reach each builder method.
+  constructs: [call_expression, selector_expression, DIM-CALL-11]
+  status: known_gap
+  gap: "Calls chained on a call result (NewBuilder().From().Build()) produce no edge to the methods."
+  files:
+    query/builder.go: |
+      package query
+
+      type Builder struct {
+      	table string
+      }
+
+      func NewBuilder() *Builder { return &Builder{} }
+
+      func (b *Builder) From(t string) *Builder {
+      	b.table = t
+      	return b
+      }
+
+      func (b *Builder) Build() string { return b.table }
+
+      func Users() string {
+      	return NewBuilder().From("users").Build()
+      }
+  expect:
+    edges:
+      - {from: {name: Users}, to: {name: NewBuilder}}
+      - {from: {name: Users}, to: {name: From}}
+      - {from: {name: Users}, to: {name: Build}}
+    open_callers:
+      - {name: NewBuilder}
+  current:
+    components:
+      - {kind: constant, name: Builder, parent: null, line: 3}
+      - {kind: function, name: NewBuilder, parent: null, line: 7}
+      - {kind: method, name: From, parent: null, line: 9}
+      - {kind: method, name: Build, parent: null, line: 14}
+      - {kind: function, name: Users, parent: null, line: 16}
+    edges:
+      - {from: {name: Users}, to: {name: NewBuilder}}
+
+- id: go/calls/shadow-by-parameter
+  intent: A call through a func-typed parameter that shadows a package function does not reach that function.
+  constructs: [parameter_declaration, function_type, DIM-CALL-12]
+  status: known_gap
+  gap: "A call through a func-typed parameter named validate links to the package function validate."
+  files:
+    forms/check.go: |
+      package forms
+
+      func validate() bool {
+      	return true
+      }
+
+      func Submit(validate func() bool) bool {
+      	return validate()
+      }
+  expect:
+    no_edges:
+      - {from: {name: Submit}, to: {name: validate}}
+  current:
+    components:
+      - {kind: function, name: validate, parent: null, line: 3}
+      - {kind: function, name: Submit, parent: null, line: 7}
+    edges:
+      - {from: {name: Submit}, to: {name: validate}}
+
+- id: go/calls/shadow-by-local
+  intent: A call through a local func variable that shadows a package function does not reach that function.
+  constructs: [short_var_declaration, func_literal, DIM-CALL-12]
+  status: known_gap
+  gap: "A call through a local func variable named format links to the package function format."
+  files:
+    forms/render.go: |
+      package forms
+
+      func format() string {
+      	return "pkg"
+      }
+
+      func Render() string {
+      	format := func() string { return "local" }
+      	return format()
+      }
+  expect:
+    no_edges:
+      - {from: {name: Render}, to: {name: format}}
+  current:
+    components:
+      - {kind: function, name: format, parent: null, line: 3}
+      - {kind: function, name: Render, parent: null, line: 7}
+    edges:
+      - {from: {name: Render}, to: {name: format}}
+
+- id: go/calls/external-same-name
+  intent: strings.Split and fmt.Println calls do not reach repo functions that share those names.
+  constructs: [import_spec_list, selector_expression, DIM-CALL-13]
+  status: pass
+  files:
+    text/split.go: |
+      package text
+
+      import (
+      	"fmt"
+      	"strings"
+      )
+
+      func Split(s string) []string {
+      	return []string{s}
+      }
+
+      func Println(s string) {}
+
+      func Words(s string) []string {
+      	fmt.Println(s)
+      	return strings.Split(s, " ")
+      }
+  expect:
+    no_edges:
+      - {from: {name: Words}, to: {name: Split}}
+      - {from: {name: Words}, to: {name: Println}}
+
+- id: go/calls/unexported-per-package
+  intent: An unexported helper in two packages is reached only from its own package.
+  constructs: [function_declaration, DIM-CALL-14]
+  status: pass
+  files:
+    alpha/alpha.go: |
+      package alpha
+
+      func helper() int { return 1 }
+
+      func A() int { return helper() }
+    beta/beta.go: |
+      package beta
+
+      func helper() int { return 2 }
+
+      func B() int { return helper() }
+  expect:
+    edges:
+      - {from: {name: A}, to: {name: helper, file: alpha/alpha.go}}
+      - {from: {name: B}, to: {name: helper, file: beta/beta.go}}
+    no_edges:
+      - {from: {name: A}, to: {name: helper, file: beta/beta.go}}
+      - {from: {name: B}, to: {name: helper, file: alpha/alpha.go}}
+
+- id: go/calls/mutual-recursion
+  intent: Mutually recursive functions call each other.
+  constructs: [call_expression, DIM-CALL-15]
+  status: pass
+  e2e: true
+  files:
+    goparity/parity.go: |
+      package goparity
+
+      func goIsEven(goN int) bool {
+      	if goN == 0 {
+      		return true
+      	}
+      	return goIsOdd(goN - 1)
+      }
+
+      func goIsOdd(goN int) bool {
+      	if goN == 0 {
+      		return false
+      	}
+      	return goIsEven(goN - 1)
+      }
+  expect:
+    components:
+      - {kind: function, name: goIsEven, line: 3}
+      - {kind: function, name: goIsOdd, line: 10}
+    edges:
+      - {from: {name: goIsEven}, to: {name: goIsOdd}}
+      - {from: {name: goIsOdd}, to: {name: goIsEven}}
+
+- id: go/calls/direct-recursion
+  intent: A directly recursive function adds no edge to any other component.
+  constructs: [call_expression, DIM-CALL-15]
+  status: pass
+  metamorphic_gaps:
+    MR-4: Adding copies of the files in another directory retargets or drops calls; resolution ignores scope and imports.
+  files:
+    mathx/fact.go: |
+      package mathx
+
+      func Factorial(n int) int {
+      	if n <= 1 {
+      		return 1
+      	}
+      	return n * Factorial(n-1)
+      }
+
+      func Factorials(n int) int {
+      	return Factorial(n)
+      }
+  expect:
+    edges:
+      - {from: {name: Factorials}, to: {name: Factorial}}
+
+- id: go/calls/promoted-method
+  intent: A method promoted from an embedded struct is reached through the outer value.
+  constructs: [field_declaration, selector_expression, DIM-CALL-6]
+  status: known_gap
+  gap: "e.Greet() on a method promoted from an embedded struct produces no edge."
+  files:
+    people/greet.go: |
+      package people
+
+      type Person struct {
+      	Name string
+      }
+
+      func (p Person) Greet() string { return "hi " + p.Name }
+
+      type Employee struct {
+      	Person
+      }
+
+      func Welcome(e Employee) string {
+      	return e.Greet()
+      }
+  expect:
+    edges:
+      - {from: {name: Welcome}, to: {name: Greet}}
+  current:
+    components:
+      - {kind: constant, name: Person, parent: null, line: 3}
+      - {kind: method, name: Greet, parent: null, line: 7}
+      - {kind: constant, name: Employee, parent: null, line: 9}
+      - {kind: function, name: Welcome, parent: null, line: 13}
+
+- id: go/calls/interface-dispatch
+  intent: A call on an interface-typed parameter does not pick one of several concrete implementations.
+  constructs: [interface_type, method_elem, DIM-CALL-6, DIM-CALL-13]
+  status: pass
+  files:
+    shapes/area.go: |
+      package shapes
+
+      type Shape interface {
+      	Area() float64
+      }
+
+      type Square struct{ S float64 }
+      type Circle struct{ R float64 }
+
+      func (s Square) Area() float64 { return s.S * s.S }
+      func (c Circle) Area() float64 { return 3 * c.R * c.R }
+
+      func Describe(s Shape) float64 {
+      	return s.Area()
+      }
+  expect:
+    no_edges:
+      - {from: {name: Describe}, to: {name: Area, parent: Square}}
+      - {from: {name: Describe}, to: {name: Area, parent: Circle}}
+      - {from: {name: Describe}, to: {name: Area, line: 10}}
+      - {from: {name: Describe}, to: {name: Area, line: 11}}
+
+- id: go/calls/generic-function-call
+  intent: Calls to a generic function, with and without explicit type arguments, reach it.
+  constructs: [type_arguments, call_expression, DIM-CALL-1]
+  status: pass
+  files:
+    collections/use.go: |
+      package collections
+
+      func Keys[K comparable, V any](m map[K]V) []K {
+      	out := []K{}
+      	for k := range m {
+      		out = append(out, k)
+      	}
+      	return out
+      }
+
+      func Names(m map[string]int) []string {
+      	a := Keys(m)
+      	b := Keys[string, int](m)
+      	return append(a, b...)
+      }
+  expect:
+    edges:
+      - {from: {name: Names}, to: {name: Keys}}

@@ -1,0 +1,226 @@
+- id: c/identity/same-stem-different-directories
+  intent: Two util.c files in different directories each define parse_line; both functions stay distinct and each caller reaches the function in its own file.
+  constructs: [function_definition, translation_unit, DIM-ID-1]
+  status: pass
+  files:
+    csv/util.c: |
+      int parse_line(const char *s) {
+          return s[0];
+      }
+      int csv_read(const char *s) {
+          return parse_line(s);
+      }
+    ini/util.c: |
+      int parse_line(const char *s) {
+          return s[1];
+      }
+      int ini_read(const char *s) {
+          return parse_line(s);
+      }
+  expect:
+    components:
+      - {kind: function, name: parse_line, file: csv/util.c, line: 1, language: c}
+      - {kind: function, name: parse_line, file: ini/util.c, line: 1, language: c}
+      - {kind: function, name: csv_read, file: csv/util.c, line: 4}
+      - {kind: function, name: ini_read, file: ini/util.c, line: 4}
+    no_edges:
+      - {from: {name: csv_read}, to: {name: parse_line, file: ini/util.c}}
+      - {from: {name: ini_read}, to: {name: parse_line, file: csv/util.c}}
+    closed_edges: false
+- id: c/identity/static-same-name-two-files
+  intent: Two files each define a file-static checksum; both stay distinct, and the call in each file reaches its own static function.
+  constructs: [function_definition, storage_class_specifier, DIM-ID-2, DIM-CALL-14]
+  status: pass
+  files:
+    net/packet.c: |
+      static int checksum(const char *buf, int n) {
+          return n + buf[0];
+      }
+      int packet_seal(const char *buf, int n) {
+          return checksum(buf, n);
+      }
+    disk/block.c: |
+      static int checksum(const char *buf, int n) {
+          return n ^ buf[0];
+      }
+      int block_seal(const char *buf, int n) {
+          return checksum(buf, n);
+      }
+  expect:
+    components:
+      - {kind: function, name: checksum, file: net/packet.c, line: 1, attrs: {is_static: true}}
+      - {kind: function, name: checksum, file: disk/block.c, line: 1, attrs: {is_static: true}}
+      - {kind: function, name: packet_seal, line: 4}
+      - {kind: function, name: block_seal, line: 4}
+    edges:
+      - {from: {name: packet_seal}, to: {name: checksum, file: net/packet.c}}
+      - {from: {name: block_seal}, to: {name: checksum, file: disk/block.c}}
+- id: c/identity/same-field-two-structs
+  intent: Two structs in one file both declare a field named handle; each field stays distinct under its own struct.
+  constructs: [struct_specifier, field_declaration, DIM-ID-3]
+  status: pass
+  files:
+    drivers/ports.c: |
+      struct uart_port {
+          int handle;
+          int baud;
+      };
+      struct spi_port {
+          int handle;
+          int mode;
+      };
+  expect:
+    components:
+      - {kind: class, name: uart_port, parent: null, line: 1, end_line: 4}
+      - {kind: class, name: spi_port, parent: null, line: 5, end_line: 8}
+      - {name: handle, parent: uart_port, line: 2}
+      - {name: baud, parent: uart_port, line: 3}
+      - {name: handle, parent: spi_port, line: 6}
+      - {name: mode, parent: spi_port, line: 7}
+- id: c/identity/same-field-nested-depths
+  intent: A field id at the outer struct level and inside a nested struct stays distinct, each under its own struct.
+  constructs: [struct_specifier, field_declaration_list, DIM-ID-5]
+  status: known_gap
+  gap: A struct defined inside a field declaration is not extracted, so the nested struct and its fields are lost.
+  files:
+    model/order.c: |
+      struct order {
+          int id;
+          struct line_item {
+              int id;
+              int qty;
+          } first;
+      };
+  expect:
+    components:
+      - {kind: class, name: order, parent: null, line: 1, end_line: 7}
+      - {kind: class, name: line_item, line: 3, end_line: 6}
+      - {name: id, parent: order, line: 2}
+      - {name: id, parent: line_item, line: 4}
+      - {name: qty, parent: line_item, line: 5}
+      - {name: first, parent: order, line: 3}
+  current:
+    components:
+      - {kind: class, name: order, parent: null, line: 1, end_line: 7}
+      - {kind: variable, name: id, parent: order, line: 2}
+      - {kind: variable, name: first, parent: order, line: 3, end_line: 6}
+    absent:
+      - {name: line_item}
+      - {name: qty}
+- id: c/identity/anonymous-unions-one-struct
+  intent: Two anonymous unions inside one struct expose their members on the struct; members keep their own names and nothing collides.
+  constructs: [union_specifier, field_declaration, DIM-ID-6]
+  status: known_gap
+  gap: Members of anonymous unions inside a struct are dropped instead of becoming fields of the struct.
+  files:
+    proto/frame.c: |
+      struct frame {
+          int kind;
+          union {
+              int code;
+              float ratio;
+          };
+          union {
+              char tag;
+              short port;
+          };
+      };
+  expect:
+    components:
+      - {kind: class, name: frame, parent: null, line: 1, end_line: 11}
+      - {name: kind, parent: frame, line: 2}
+      - {name: code, parent: frame, line: 4}
+      - {name: ratio, parent: frame, line: 5}
+      - {name: tag, parent: frame, line: 8}
+      - {name: port, parent: frame, line: 9}
+  current:
+    components:
+      - {kind: class, name: frame, parent: null, line: 1, end_line: 11}
+      - {kind: variable, name: kind, parent: frame, line: 2}
+    absent:
+      - {name: code}
+      - {name: ratio}
+      - {name: tag}
+      - {name: port}
+- id: c/identity/preproc-if-else-alternatives
+  intent: Alternative definitions of read_sensor under '#if' and '#else' are both kept as distinct components and neither overwrites the other.
+  constructs: [preproc_if, preproc_else, function_definition, DIM-ID-9]
+  status: known_gap
+  gap: The '#else' definition of read_sensor shares the '#if' definition's ID and is silently dropped, along with its call edge.
+  files:
+    board/sensor.c: |
+      #if defined(USE_DMA)
+      int read_sensor(void) {
+          return dma_fetch();
+      }
+      #else
+      int read_sensor(void) {
+          return poll_fetch();
+      }
+      #endif
+      int dma_fetch(void) { return 1; }
+      int poll_fetch(void) { return 2; }
+  expect:
+    components:
+      - {kind: function, name: read_sensor, line: 2}
+      - {kind: function, name: read_sensor, line: 6}
+      - {kind: function, name: dma_fetch, line: 10}
+      - {kind: function, name: poll_fetch, line: 11}
+    edges:
+      - {from: {name: read_sensor, line: 2}, to: {name: dma_fetch}}
+      - {from: {name: read_sensor, line: 6}, to: {name: poll_fetch}}
+  current:
+    components:
+      - {kind: function, name: read_sensor, line: 2}
+      - {kind: function, name: dma_fetch, line: 10}
+      - {kind: function, name: poll_fetch, line: 11}
+    absent:
+      - {name: read_sensor, line: 6}
+    edges:
+      - {from: {name: read_sensor}, to: {name: dma_fetch}}
+- id: c/identity/ifdef-repeated-prototype-and-definition
+  intent: A function prototyped twice under '#ifdef' and '#ifndef' and defined once yields one function component at the definition.
+  constructs: [preproc_ifdef, declaration, function_definition, DIM-ID-9]
+  status: pass
+  files:
+    core/clock.c: |
+      #ifdef FAST_CLOCK
+      int clock_rate(void);
+      #endif
+      #ifndef FAST_CLOCK
+      int clock_rate(void);
+      #endif
+      int clock_rate(void) {
+          return 8;
+      }
+  expect:
+    components:
+      - {kind: function, name: clock_rate, line: 7, end_line: 9}
+- id: c/identity/stable-ids-across-runs
+  intent: A file with several functions, a struct and a global gives the same IDs and edges on every run.
+  constructs: [function_definition, struct_specifier, declaration, DIM-ID-10]
+  status: pass
+  e2e: true
+  files:
+    billing/cc_invoice.c: |
+      struct cc_invoice {
+          int cc_amount;
+          int cc_tax;
+      };
+      int cc_rate = 20;
+      int cc_tax_for(int amount) {
+          return amount * cc_rate / 100;
+      }
+      int cc_invoice_total(struct cc_invoice *inv) {
+          return inv->cc_amount + cc_tax_for(inv->cc_amount);
+      }
+  expect:
+    components:
+      - {kind: class, name: cc_invoice, line: 1, end_line: 4, language: c}
+      - {name: cc_amount, parent: cc_invoice, line: 2}
+      - {name: cc_tax, parent: cc_invoice, line: 3}
+      - {kind: variable, name: cc_rate, parent: null, line: 5}
+      - {kind: function, name: cc_tax_for, line: 6, language: c}
+      - {kind: function, name: cc_invoice_total, line: 9, language: c}
+    edges:
+      - {from: {name: cc_invoice_total}, to: {name: cc_tax_for}}

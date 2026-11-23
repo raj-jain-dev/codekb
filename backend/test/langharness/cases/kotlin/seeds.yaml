@@ -1,0 +1,301 @@
+- id: kotlin/seeds/interface-and-enum-class-kinds
+  intent: A Kotlin interface has kind interface and an enum class has kind enum, as in the Java parser.
+  constructs: [DIM-K-5, class_declaration, enum_class_body, enum_entry]
+  status: known_gap
+  gap: interface, fun interface and enum class are all stored as class, and the enum's method symbol() is not extracted at all.
+  files:
+    src/main/kotlin/com/shop/Kinds.kt: |
+      package com.shop
+
+      interface Priced {
+          fun price(): Long
+      }
+
+      enum class Currency {
+          EUR, USD;
+
+          fun symbol(): String = name
+      }
+
+      fun interface Validator {
+          fun check(value: String): Boolean
+      }
+  expect:
+    components:
+      - {kind: interface, name: Priced, parent: null}
+      - {kind: method, name: price, parent: Priced}
+      - {kind: enum, name: Currency, parent: null}
+      - {kind: method, name: symbol, parent: Currency}
+      - {kind: interface, name: Validator, parent: null}
+      - {kind: method, name: check, parent: Validator}
+  current:
+    components:
+      - {kind: class, name: Priced, parent: null}
+      - {kind: method, name: price, parent: Priced}
+      - {kind: class, name: Currency, parent: null}
+      - {kind: class, name: Validator, parent: null}
+      - {kind: method, name: check, parent: Validator}
+    absent:
+      - {name: symbol}
+
+- id: kotlin/seeds/local-vals-not-members
+  intent: Local vals inside a method and inside a lambda are not components and do not become class members.
+  constructs: [DIM-K-4, property_declaration, lambda_literal, function_body]
+  status: pass
+  files:
+    src/main/kotlin/com/shop/Report.kt: |
+      package com.shop
+
+      class Report {
+          var title: String = ""
+
+          fun render(lines: List<String>): String {
+              val header = title.uppercase()
+              var count = 0
+              lines.forEach { line ->
+                  val trimmed = line.trim()
+                  count += trimmed.length
+              }
+              val (first, second) = Pair(header, count)
+              return "$first $second"
+          }
+      }
+  expect:
+    components:
+      - {kind: variable, name: title, parent: Report}
+      - {kind: method, name: render, parent: Report, attrs: {parameters: [lines]}}
+    absent:
+      - {name: header}
+      - {name: count}
+      - {name: trimmed}
+      - {name: line}
+      - {name: lines}
+      - {name: first}
+      - {name: second}
+
+- id: kotlin/seeds/primary-constructor-properties
+  intent: Properties declared in the primary constructor are members of the class, and calls through them reach the property's type.
+  constructs: [DIM-CALL-6, primary_constructor, class_parameter]
+  status: known_gap
+  gap: Primary-constructor properties are not components, and repository.store() has no edge.
+  files:
+    src/main/kotlin/com/shop/Orders.kt: |
+      package com.shop
+
+      class OrderRepository {
+          fun store(id: String) {}
+      }
+
+      class AuditLog {
+          fun store(id: String) {}
+      }
+
+      class OrderService(private val repository: OrderRepository, val region: String) {
+          fun place(id: String) {
+              repository.store(id)
+          }
+      }
+  expect:
+    components:
+      - {name: repository, parent: OrderService}
+      - {name: region, parent: OrderService}
+    edges:
+      - {from: {name: place}, to: {name: store, parent: OrderRepository}}
+    no_edges:
+      - {from: {name: place}, to: {name: store, parent: AuditLog}}
+  current:
+    components:
+      - {kind: class, name: OrderService, parent: null}
+      - {kind: method, name: place, parent: OrderService}
+    absent:
+      - {name: repository}
+      - {name: region}
+    edges: []
+
+- id: kotlin/seeds/typed-property-call
+  intent: A call through a class-body property typed by an interface reaches the interface method, not a same-named method elsewhere.
+  constructs: [DIM-CALL-6, property_declaration, navigation_expression]
+  status: known_gap
+  gap: The property owners is extracted, but owners.findAll() produces no edge; property types are not used to resolve calls.
+  files:
+    src/main/kotlin/com/shop/Owners.kt: |
+      package com.shop
+
+      interface OwnerRepository {
+          fun findAll(): List<String>
+      }
+
+      interface VetRepository {
+          fun findAll(): List<String>
+      }
+
+      class OwnerController(repo: OwnerRepository) {
+          private val owners: OwnerRepository = repo
+
+          fun count(): Int = owners.findAll().size
+      }
+  expect:
+    edges:
+      - {from: {name: count}, to: {name: findAll, parent: OwnerRepository}}
+    no_edges:
+      - {from: {name: count}, to: {name: findAll, parent: VetRepository}}
+      - {from: {name: count}, to: {name: owners}}
+  current:
+    edges: []
+
+- id: kotlin/seeds/property-kinds
+  intent: A const val is a constant, while instance val and var properties are variables, matching how the Java parser types final and non-final instance fields.
+  constructs: [DIM-K-5, property_declaration, companion_object]
+  status: known_gap
+  gap: An instance val property is typed constant; only const val (and arguably top-level or object vals) should be.
+  files:
+    src/main/kotlin/com/shop/Account.kt: |
+      package com.shop
+
+      const val MAX_USERS = 10
+
+      class Account(owner: String) {
+          val owner: String = owner
+          var balance: Long = 0
+      }
+  expect:
+    components:
+      - {kind: constant, name: MAX_USERS, parent: null}
+      - {kind: variable, name: owner, parent: Account}
+      - {kind: variable, name: balance, parent: Account}
+  current:
+    components:
+      - {kind: constant, name: MAX_USERS, parent: null}
+      - {kind: constant, name: owner, parent: Account}
+      - {kind: variable, name: balance, parent: Account}
+
+- id: kotlin/seeds/data-and-sealed-classes
+  intent: Data classes, sealed classes and their nested subclasses and objects are class components with the right parents.
+  constructs: [DIM-K-2, class_declaration, object_declaration]
+  status: pass
+  files:
+    src/main/kotlin/com/shop/Results.kt: |
+      package com.shop
+
+      data class Money(val cents: Long) {
+          fun doubled(): Money = copy(cents = cents * 2)
+      }
+
+      sealed class Outcome {
+          data class Success(val value: Money) : Outcome()
+          data class Failure(val reason: String) : Outcome()
+          object Pending : Outcome()
+      }
+  expect:
+    components:
+      - {kind: class, name: Money, parent: null}
+      - {kind: method, name: doubled, parent: Money}
+      - {kind: class, name: Outcome, parent: null}
+      - {kind: class, name: Success, parent: Outcome}
+      - {kind: class, name: Failure, parent: Outcome}
+      - {kind: class, name: Pending, parent: Outcome}
+
+- id: kotlin/seeds/kts-script
+  intent: A .kts script file is analyzed as Kotlin; its top-level functions are components and their calls produce edges.
+  constructs: [DIM-K-1, source_file, function_declaration]
+  status: pass
+  e2e: true
+  files:
+    scripts/ktreport.main.kts: |
+      fun ktGreeting(name: String): String = "Hello, $name"
+
+      fun ktAnnounce(): String {
+          return ktGreeting("team")
+      }
+
+      println(ktAnnounce())
+  expect:
+    components:
+      - {kind: function, name: ktGreeting, parent: null, language: kotlin}
+      - {kind: function, name: ktAnnounce, parent: null, language: kotlin}
+    edges:
+      - {from: {name: ktAnnounce}, to: {name: ktGreeting}}
+
+- id: kotlin/seeds/secondary-constructor
+  intent: A secondary constructor is a constructor component, and calls inside it produce edges.
+  constructs: [DIM-CALL-8, DIM-K-5, secondary_constructor, constructor_delegation_call]
+  status: known_gap
+  gap: Secondary constructors are not extracted, so the constructor has no component and its register() call has no edge.
+  files:
+    src/main/kotlin/com/shop/Ticket.kt: |
+      package com.shop
+
+      class Ticket(val code: String) {
+          constructor(number: Int) : this("T-$number") {
+              register(number)
+          }
+
+          fun register(number: Int) {}
+      }
+  expect:
+    components:
+      - {kind: constructor, name: Ticket, parent: Ticket, line: 4}
+      - {kind: method, name: register, parent: Ticket}
+    edges:
+      - {from: {kind: constructor, name: Ticket}, to: {name: register}}
+  current:
+    components:
+      - {kind: class, name: Ticket, parent: null}
+      - {kind: method, name: register, parent: Ticket}
+    absent:
+      - {kind: constructor}
+    edges: []
+
+- id: kotlin/seeds/init-block-calls
+  intent: A call made in an init block produces no edge from an unrelated component, and no component is invented for the block.
+  constructs: [DIM-CALL-8, anonymous_initializer]
+  status: pass
+  files:
+    src/main/kotlin/com/shop/Config.kt: |
+      package com.shop
+
+      class Config(val path: String) {
+          init {
+              validate(path)
+          }
+
+          fun validate(p: String) {}
+
+          fun reload() {}
+      }
+  expect:
+    components:
+      - {kind: class, name: Config, parent: null}
+      - {kind: method, name: validate, parent: Config}
+      - {kind: method, name: reload, parent: Config}
+    no_edges:
+      - {from: {name: reload}, to: {name: validate}}
+
+- id: kotlin/seeds/scope-function-calls
+  intent: Calls inside apply, let and also blocks are attributed to the enclosing function.
+  constructs: [DIM-CALL-9, lambda_literal, call_expression]
+  status: pass
+  files:
+    src/main/kotlin/com/shop/Builder.kt: |
+      package com.shop
+
+      class Request {
+          fun header(name: String) {}
+      }
+
+      fun audit(r: Request) {}
+      fun sign(r: Request): Request = r
+
+      fun build(): Request {
+          return Request().apply {
+              header("Accept")
+          }.let { sign(it) }.also { audit(it) }
+      }
+  expect:
+    edges:
+      - {from: {name: build}, to: {kind: class, name: Request}}
+      - {from: {name: build}, to: {name: header}}
+      - {from: {name: build}, to: {name: sign}}
+      - {from: {name: build}, to: {name: audit}}
+  metamorphic_gaps:
+    MR-4: With a copy of the file in another package, Request() and header() resolve to the copy's class and method.

@@ -1,0 +1,227 @@
+- id: csharp/encoding/utf8-bom
+  intent: A UTF-8 file with a BOM (the Visual Studio default) parses with correct names and lines.
+  constructs: [compilation_unit, DIM-ENC-1]
+  status: pass
+  files:
+    src/Codec.cs:
+      encoding: utf-8
+      bom: true
+      text: |
+        // Grüße
+        namespace Acme.Io
+        {
+            public class Codec
+            {
+                public void Read() {}
+                public void Run() { Read(); }
+            }
+        }
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 4, end_line: 8}
+      - {kind: method, name: Read, parent: Codec, line: 6}
+      - {kind: method, name: Run, parent: Codec, line: 7}
+    edges:
+      - {from: {name: Run}, to: {name: Read}}
+
+- id: csharp/encoding/latin1-comment
+  intent: A Latin-1 file with a non-ASCII comment still yields its components.
+  constructs: [comment, DIM-ENC-1]
+  status: known_gap
+  gap: Non-UTF-8 files produce no components.
+  files:
+    src/Codec.cs:
+      encoding: latin-1
+      text: |
+        // Grüße
+        namespace Acme.Io
+        {
+            public class Codec
+            {
+                public void Read() {}
+                public void Run() { Read(); }
+            }
+        }
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 4}
+      - {kind: method, name: Read, parent: Codec}
+      - {kind: method, name: Run, parent: Codec}
+    edges:
+      - {from: {name: Run}, to: {name: Read}}
+  current:
+    absent:
+      - {name: Codec}
+      - {name: Read}
+      - {name: Run}
+
+- id: csharp/encoding/cp1252-comment
+  intent: A Windows-1252 file with a curly-quoted comment still yields its components.
+  constructs: [comment, DIM-ENC-1]
+  status: known_gap
+  gap: Non-UTF-8 files produce no components.
+  files:
+    src/Codec.cs:
+      encoding: cp1252
+      text: |
+        // “smart” quotes – and a dash
+        namespace Acme.Io
+        {
+            public class Codec
+            {
+                public void Read() {}
+            }
+        }
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 4}
+      - {kind: method, name: Read, parent: Codec}
+  current:
+    absent:
+      - {name: Codec}
+      - {name: Read}
+
+- id: csharp/encoding/utf16-le-bom
+  intent: A UTF-16 LE file with a BOM yields its components.
+  constructs: [compilation_unit, DIM-ENC-1]
+  status: known_gap
+  gap: UTF-16 files produce no components.
+  files:
+    src/Codec.cs:
+      encoding: utf-16-le
+      bom: true
+      text: |
+        namespace Acme.Io
+        {
+            public class Codec
+            {
+                public void Read() {}
+            }
+        }
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 3}
+      - {kind: method, name: Read, parent: Codec}
+  current:
+    absent:
+      - {name: Codec}
+      - {name: Read}
+
+- id: csharp/encoding/crlf
+  intent: CRLF line endings give the same components, lines and edges as LF.
+  constructs: [compilation_unit, DIM-ENC-2]
+  status: pass
+  files:
+    src/Codec.cs:
+      newline: crlf
+      text: |
+        namespace Acme.Io
+        {
+            public class Codec
+            {
+                public void Read() {}
+                public void Run() { Read(); }
+            }
+        }
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 3, end_line: 7}
+      - {kind: method, name: Read, parent: Codec, line: 5}
+      - {kind: method, name: Run, parent: Codec, line: 6}
+    edges:
+      - {from: {name: Run}, to: {name: Read}}
+
+- id: csharp/encoding/cr-only
+  intent: CR-only line endings give the same line numbers as LF.
+  constructs: [compilation_unit, DIM-ENC-2]
+  status: known_gap
+  gap: With CR-only line endings every component is reported on line 1.
+  files:
+    src/Codec.cs:
+      newline: cr
+      text: |
+        namespace Acme.Io
+        {
+            public class Codec
+            {
+                public void Read() {}
+                public void Run() { Read(); }
+            }
+        }
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 3, end_line: 7}
+      - {kind: method, name: Read, parent: Codec, line: 5}
+      - {kind: method, name: Run, parent: Codec, line: 6}
+    edges:
+      - {from: {name: Run}, to: {name: Read}}
+  current:
+    components:
+      - {kind: class, name: Codec, line: 1, end_line: 1}
+      - {kind: method, name: Read, parent: Codec, line: 1}
+      - {kind: method, name: Run, parent: Codec, line: 1}
+    edges:
+      - {from: {name: Run}, to: {name: Read}}
+  metamorphic_gaps:
+    MR-1: Every line is reported as 1, so prepending lines does not shift them.
+    MR-4: With every component on line 1, calls are attributed to the wrong method and Read is linked to the shadow Read.
+
+- id: csharp/encoding/mixed-line-endings
+  intent: A file mixing CRLF and LF line endings gives the right line numbers.
+  constructs: [compilation_unit, DIM-ENC-2]
+  status: pass
+  files:
+    src/Codec.cs: "namespace Acme.Io\r\n{\r\n    public class Codec\n    {\n        public void Read() {}\r\n        public void Run() { Read(); }\n    }\n}\n"
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 3, end_line: 7}
+      - {kind: method, name: Read, parent: Codec, line: 5}
+      - {kind: method, name: Run, parent: Codec, line: 6}
+    edges:
+      - {from: {name: Run}, to: {name: Read}}
+
+- id: csharp/encoding/non-ascii-identifiers
+  intent: Non-ASCII class and method names and a non-ASCII file name are kept intact.
+  constructs: [identifier, DIM-ENC-3]
+  status: pass
+  files:
+    src/Größe.cs: |
+      namespace Acme.Maße
+      {
+          public class Maß
+          {
+              public int Größe() { return 1; }
+              public int Rechne() { return Größe(); }
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: Maß, parent: Maße, file: src/Größe.cs}
+      - {kind: method, name: Größe, parent: Maß}
+    edges:
+      - {from: {name: Rechne}, to: {name: Größe}}
+
+- id: csharp/encoding/empty-and-directive-only-files
+  intent: Empty, comment-only and using-only files produce no components and do not disturb a neighboring file.
+  constructs: [using_directive, comment, DIM-ENC-4]
+  status: pass
+  files:
+    src/Empty.cs: ""
+    src/Comment.cs: |
+      // Nothing here yet.
+    src/Usings.cs: |
+      using System;
+      using System.Linq;
+    src/Codec.cs: |
+      namespace Acme.Io
+      {
+          public class Codec { public void Read() {} }
+      }
+  expect:
+    components:
+      - {kind: class, name: Codec}
+      - {kind: method, name: Read, parent: Codec}
+    absent:
+      - {file: src/Empty.cs}
+      - {file: src/Comment.cs}
+      - {file: src/Usings.cs}

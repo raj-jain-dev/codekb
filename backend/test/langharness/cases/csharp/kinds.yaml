@@ -1,0 +1,208 @@
+- id: csharp/kinds/method-returning-named-type
+  intent: Methods returning a named type (Task, a repository class) are named after the method, not the return type.
+  constructs: [method_declaration, DIM-K-6]
+  status: pass
+  e2e: true
+  files:
+    src/CsUserRepo.cs: |
+      using System.Threading.Tasks;
+      namespace CsAcme.Users
+      {
+          public class CsUser {}
+          public class CsUserRepo
+          {
+              public Task CsRepoFlush() { return Task.CompletedTask; }
+              public CsUser CsRepoFind(int csId) { return null; }
+              public CsUser CsRepoCreate() { return CsRepoFind(1); }
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: CsUser}
+      - {kind: method, name: CsRepoFlush, parent: CsUserRepo}
+      - {kind: method, name: CsRepoFind, parent: CsUserRepo, attrs: {parameters: [csId]}}
+      - {kind: method, name: CsRepoCreate, parent: CsUserRepo}
+    absent:
+      - {name: Task}
+      - {name: CsUser, parent: CsUserRepo}
+    edges:
+      - {from: {name: CsRepoCreate}, to: {name: CsRepoFind}}
+
+- id: csharp/kinds/property-named-type
+  intent: Properties whose type is a named class are named after the property, not the type.
+  constructs: [property_declaration, DIM-K-6]
+  status: known_gap
+  gap: Properties take the first identifier, the type, as their name, so both become Session.User and one is overwritten.
+  files:
+    src/Session.cs: |
+      namespace Acme.Auth
+      {
+          public class User {}
+          public class Session
+          {
+              public User Current { get; set; }
+              public User Owner { get; }
+          }
+      }
+  expect:
+    components:
+      - {kind: variable, name: Current, parent: Session}
+      - {kind: variable, name: Owner, parent: Session}
+    absent:
+      - {name: User, parent: Session}
+  current:
+    components:
+      - {kind: variable, name: User, parent: Session, line: 7}
+    absent:
+      - {name: Current}
+      - {name: Owner}
+    invariants_violated: [INV-1]
+
+- id: csharp/kinds/event-with-accessors
+  intent: An event declared with add/remove accessors is named after the event, not its delegate type.
+  constructs: [event_declaration, event_field_declaration, DIM-K-6]
+  status: known_gap
+  gap: The event with accessors is named EventHandler (its type) instead of Changed.
+  files:
+    src/Bus.cs: |
+      using System;
+      namespace Acme.Events
+      {
+          public class Bus
+          {
+              public event EventHandler Raised;
+              public event EventHandler Changed { add { } remove { } }
+          }
+      }
+  expect:
+    components:
+      - {kind: variable, name: Raised, parent: Bus}
+      - {kind: variable, name: Changed, parent: Bus}
+    absent:
+      - {name: EventHandler}
+  current:
+    components:
+      - {kind: variable, name: Raised, parent: Bus}
+      - {kind: variable, name: EventHandler, parent: Bus}
+    absent:
+      - {name: Changed}
+
+- id: csharp/kinds/type-kinds
+  intent: Enum, struct, interface, class and const declarations get their kinds (struct is modeled as class).
+  constructs: [enum_declaration, struct_declaration, interface_declaration, field_declaration, enum_member_declaration, DIM-K-1, DIM-K-5]
+  status: pass
+  files:
+    src/Kinds.cs: |
+      namespace Acme.Shapes
+      {
+          public enum Color { Red, Green }
+          public struct Size
+          {
+              public int Width;
+              public int Area() { return Width; }
+          }
+          public interface IShape { int Area(); }
+          public static class Limits
+          {
+              public const int Max = 10;
+              public static readonly int Min = 1;
+          }
+      }
+  expect:
+    components:
+      - {kind: enum, name: Color}
+      - {kind: class, name: Size}
+      - {kind: variable, name: Width, parent: Size}
+      - {kind: method, name: Area, parent: Size}
+      - {kind: interface, name: IShape}
+      - {kind: method, name: Area, parent: IShape}
+      - {kind: class, name: Limits, attrs: {is_static: true}}
+      - {kind: constant, name: Max, parent: Limits}
+      - {kind: constant, name: Min, parent: Limits}
+
+- id: csharp/kinds/records
+  intent: A record and a record struct are classes with their methods as members.
+  constructs: [record_declaration, method_declaration, with_expression, DIM-K-1, DIM-K-5]
+  status: pass
+  files:
+    src/Money.cs: |
+      namespace Acme.Finance
+      {
+          public record Money(decimal Amount, string Currency)
+          {
+              public Money Add(Money other) => this with { Amount = Amount + other.Amount };
+          }
+          public record struct Point(int X, int Y)
+          {
+              public int Sum() => X + Y;
+          }
+      }
+  expect:
+    components:
+      - {kind: class, name: Money}
+      - {kind: method, name: Add, parent: Money}
+      - {kind: class, name: Point}
+      - {kind: method, name: Sum, parent: Point}
+    absent:
+      - {name: other}
+
+- id: csharp/kinds/constructor-and-destructor
+  intent: Constructors are constructor components and a destructor is a method of its class.
+  constructs: [constructor_declaration, destructor_declaration, DIM-K-5]
+  status: pass
+  files:
+    src/Handle.cs: |
+      namespace Acme.Native
+      {
+          public class Handle
+          {
+              public Handle() {}
+              ~Handle() {}
+          }
+      }
+  expect:
+    components:
+      - {kind: constructor, name: Handle, parent: Handle, line: 5}
+      - {kind: method, name: Handle, parent: Handle, line: 6}
+
+- id: csharp/kinds/locals-not-components
+  intent: Locals, parameters, deconstructed bindings and loop variables do not become components.
+  constructs: [local_declaration_statement, declaration_expression, foreach_statement, parameter, DIM-K-4]
+  status: pass
+  files:
+    src/Locals.cs: |
+      namespace Acme.Core
+      {
+          public class Locals
+          {
+              public int Work(int input)
+              {
+                  var total = input;
+                  var (first, second) = (1, 2);
+                  foreach (var item in new int[0]) { total += item; }
+                  return total + first + second;
+              }
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: Work, parent: Locals, attrs: {parameters: [input]}}
+    absent:
+      - {name: total}
+      - {name: first}
+      - {name: second}
+      - {name: item}
+      - {name: input}
+
+- id: csharp/kinds/top-level-statements
+  intent: In a top-level-statements file, a local function is a function and its call from the global statements adds no edge.
+  constructs: [global_statement, local_function_statement, DIM-K-1]
+  status: pass
+  files:
+    src/Program.cs: |
+      using System;
+      int Twice(int v) => v * 2;
+      Console.WriteLine(Twice(2));
+  expect:
+    components:
+      - {kind: function, name: Twice, parent: null}

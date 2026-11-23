@@ -1,0 +1,216 @@
+- id: cpp/seeds/class-template-members
+  intent: A class template is one class with its methods, and a call between its methods reaches the right one.
+  constructs: [template_declaration, template_parameter_list, class_specifier]
+  status: pass
+  e2e: true
+  files:
+    core/CppBox.hpp: |
+      template <typename T>
+      class CppBox {
+      public:
+          T cppGet() const { return cppValue; }
+          T cppGetOr(T fallback) const { return cppValue ? cppGet() : fallback; }
+      private:
+          T cppValue{};
+      };
+  expect:
+    components:
+      - {kind: class, name: CppBox, parent: null, line: 2, end_line: 8, language: cpp}
+      - {kind: method, name: cppGet, parent: CppBox, line: 4}
+      - {kind: method, name: cppGetOr, parent: CppBox, line: 5}
+      - {kind: variable, name: cppValue, parent: CppBox, line: 7}
+    edges:
+      - {from: {name: cppGetOr}, to: {name: cppGet}}
+- id: cpp/seeds/template-full-specialization
+  intent: A primary class template and its full specialization are two distinct classes, each with its own method.
+  constructs: [template_declaration, template_type, DIM-ID-4]
+  status: known_gap
+  gap: A full class template specialization is named 'Codec<bool>' with its template arguments, which is not a legal name.
+  files:
+    core/traits.hpp: |
+      template <typename T>
+      struct Codec {
+          static int encode(T v) { return 0; }
+      };
+      template <>
+      struct Codec<bool> {
+          static int encode(bool v) { return v ? 1 : 0; }
+      };
+  expect:
+    components:
+      - {kind: class, name: Codec, line: 2, end_line: 4}
+      - {kind: class, name: Codec, line: 6, end_line: 8}
+      - {kind: method, name: encode, line: 3}
+      - {kind: method, name: encode, line: 7}
+  current:
+    components:
+      - {kind: class, name: Codec, line: 2, end_line: 4}
+      - {kind: class, name: Codec<bool>, line: 6, end_line: 8}
+      - {kind: method, name: encode, parent: Codec, line: 3}
+      - {kind: method, name: encode, parent: Codec<bool>, line: 7}
+    invariants_violated: [INV-5]
+- id: cpp/seeds/function-template-specialization
+  intent: A function template and its explicit specialization are two distinct functions.
+  constructs: [template_declaration, template_function, DIM-ID-4]
+  status: known_gap
+  gap: An explicit function template specialization shares the primary template's ID and is silently dropped.
+  files:
+    core/parse.cpp: |
+      template <typename T>
+      T parse(const char *s) { return T(); }
+      template <>
+      int parse<int>(const char *s) { return s[0] - '0'; }
+  expect:
+    components:
+      - {kind: function, name: parse, line: 2}
+      - {kind: function, name: parse, line: 4}
+  current:
+    components:
+      - {kind: function, name: parse, line: 2}
+    absent:
+      - {name: parse, line: 4}
+- id: cpp/seeds/out-of-line-in-namespace
+  intent: A namespaced class declared in a header and defined out of line inside the same namespace in a .cpp yields one method per member.
+  constructs: [namespace_definition, qualified_identifier, DIM-ID-8]
+  status: known_gap
+  gap: The in-class declaration in the header and the out-of-line definition in the .cpp become two separate methods.
+  metamorphic_gaps:
+    MR-8c: "Namespaced IDs are not file-scoped, so removing the shadow copies deletes the original file's components with the same IDs."
+  files:
+    svc/store.hpp: |
+      namespace svc {
+      class Store {
+      public:
+          int load(int id);
+      };
+      }
+    svc/store.cpp: |
+      #include "store.hpp"
+      namespace svc {
+      int Store::load(int id) {
+          return id;
+      }
+      }
+  expect:
+    components:
+      - {kind: class, name: Store, file: svc/store.hpp, line: 2}
+      - {kind: method, name: load, parent: Store, line: 3, file: svc/store.cpp}
+    absent:
+      - {name: load, file: svc/store.hpp}
+  current:
+    components:
+      - {kind: class, name: Store, file: svc/store.hpp, line: 2}
+      - {kind: method, name: load, parent: Store, line: 4, file: svc/store.hpp}
+      - {kind: method, name: load, parent: Store, line: 3, file: svc/store.cpp}
+    invariants_violated: [INV-3]
+- id: cpp/seeds/out-of-line-nested-class
+  intent: An out-of-line definition of a nested class's method, 'Outer::Inner::run', is a method of Inner.
+  constructs: [qualified_identifier, class_specifier, DIM-ID-5, DIM-ID-8]
+  status: known_gap
+  gap: A struct declared inside a class body is skipped, so Inner is lost (its out-of-line method keeps Inner as parent).
+  files:
+    app/outer.cpp: |
+      class Outer {
+      public:
+          struct Inner {
+              void run();
+          };
+          void run();
+      };
+      void Outer::Inner::run() {}
+      void Outer::run() {}
+  expect:
+    components:
+      - {kind: class, name: Outer, line: 1, end_line: 7}
+      - {kind: class, name: Inner, parent: Outer, line: 3, end_line: 5}
+      - {kind: method, name: run, parent: Inner, line: 8}
+      - {kind: method, name: run, parent: Outer, line: 9}
+  current:
+    components:
+      - {kind: class, name: Outer, line: 1, end_line: 7}
+      - {kind: method, name: run, parent: Inner, line: 8}
+      - {kind: method, name: run, parent: Outer, line: 9}
+    absent:
+      - {name: Inner}
+- id: cpp/seeds/c-header-routed-to-cpp
+  intent: A .h header holding plain C is analyzed with the C++ grammar, and its struct and prototype are components labeled cpp.
+  constructs: [struct_specifier, declaration, preproc_ifdef]
+  status: pass
+  files:
+    include/ring.h: |
+      #ifndef RING_H
+      #define RING_H
+      struct ring {
+          int head;
+          int tail;
+      };
+      int ring_push(struct ring *r, int v);
+      #endif
+  expect:
+    components:
+      - {kind: class, name: ring, line: 3, end_line: 6, language: cpp}
+      - {name: head, parent: ring, line: 4}
+      - {name: tail, parent: ring, line: 5}
+      - {kind: function, name: ring_push, line: 7, language: cpp}
+- id: cpp/seeds/override-call-on-derived-object
+  intent: A call on a local object of a derived class reaches the derived override, not the base method.
+  constructs: [field_expression, virtual_specifier, DIM-CALL-6]
+  status: pass
+  files:
+    app/shapes.cpp: |
+      class Shape {
+      public:
+          virtual int sides() { return 0; }
+      };
+      class Square : public Shape {
+      public:
+          int sides() override { return 4; }
+      };
+      int count() {
+          Square s;
+          return s.sides();
+      }
+  expect:
+    components:
+      - {kind: method, name: sides, parent: Shape, line: 3}
+      - {kind: method, name: sides, parent: Square, line: 7}
+    edges:
+      - {from: {name: count}, to: {name: sides, parent: Square}}
+    no_edges:
+      - {from: {name: count}, to: {name: sides, parent: Shape}}
+- id: cpp/seeds/call-in-macro-argument
+  intent: A call written inside a macro invocation's arguments reaches the called function.
+  constructs: [call_expression, preproc_function_def, DIM-CALL-10]
+  status: pass
+  files:
+    diag/assert.cpp: |
+      #define VERIFY(x) do { if (!(x)) throw 1; } while (0)
+      bool ready() { return true; }
+      void start() {
+          VERIFY(ready());
+      }
+  expect:
+    components:
+      - {kind: function, name: ready, line: 2}
+      - {kind: function, name: start, line: 3}
+    edges:
+      - {from: {name: start}, to: {name: ready}}
+    open_callers:
+      - {name: start}
+- id: cpp/seeds/export-macro-on-class
+  intent: A class with an export macro between 'class' and its name is named after the class, not the macro.
+  constructs: [class_specifier, DIM-K-6]
+  status: pass
+  files:
+    api/codec.hpp: |
+      #define CODEC_API
+      class CODEC_API Encoder {
+      public:
+          int encode(int v) { return v; }
+      };
+  expect:
+    components:
+      - {kind: class, name: Encoder, line: 2, end_line: 5}
+      - {kind: method, name: encode, parent: Encoder, line: 4}
+    absent:
+      - {name: CODEC_API}

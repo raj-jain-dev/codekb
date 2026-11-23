@@ -1,0 +1,252 @@
+- id: python/identity/same-stem-modules
+  intent: Two modules with the same file stem in different packages each keep their own helper.
+  constructs: [function_definition, DIM-ID-1]
+  status: pass
+  files:
+    pkg_a/util.py: |
+      def helper():
+          return "a"
+    pkg_b/util.py: |
+      def helper():
+          return "b"
+  expect:
+    components:
+      - {kind: function, name: helper, file: pkg_a/util.py}
+      - {kind: function, name: helper, file: pkg_b/util.py}
+- id: python/identity/same-stem-modules-calls
+  intent: A call imported from one of two same-stem modules reaches that module's function only.
+  constructs: [function_definition, import_from_statement, DIM-ID-1, DIM-CALL-5]
+  status: known_gap
+  gap: The import is ignored; the call resolves by simple name to the other package's helper.
+  files:
+    pkg_a/util.py: |
+      def helper():
+          return "a"
+    pkg_b/util.py: |
+      def helper():
+          return "b"
+    pkg_b/job.py: |
+      from pkg_b.util import helper
+
+      def start_job():
+          return helper()
+  expect:
+    components:
+      - {kind: function, name: helper, file: pkg_a/util.py}
+      - {kind: function, name: helper, file: pkg_b/util.py}
+      - {kind: function, name: start_job}
+    edges:
+      - {from: {name: start_job}, to: {name: helper, file: pkg_b/util.py}}
+    no_edges:
+      - {from: {name: start_job}, to: {name: helper, file: pkg_a/util.py}}
+  current:
+    components:
+      - {kind: function, name: helper, file: pkg_a/util.py}
+      - {kind: function, name: helper, file: pkg_b/util.py}
+      - {kind: function, name: start_job}
+    edges:
+      - {from: {name: start_job}, to: {name: helper, file: pkg_a/util.py}}
+  metamorphic_gaps:
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+    MR-4: The call moves to the shadow copy's helper once a third same-named helper exists.
+    MR-8b: After a refresh of the importing file's neighbor, the call resolves to a different helper than a full index does.
+- id: python/identity/same-class-different-modules
+  intent: Classes with the same name in two modules stay distinct.
+  constructs: [class_definition, DIM-ID-2]
+  status: pass
+  files:
+    billing/accounts.py: |
+      class Account:
+          def balance(self):
+              return 0
+    crm/customers.py: |
+      class Account:
+          def balance(self):
+              return 1
+  expect:
+    components:
+      - {kind: class, name: Account, file: billing/accounts.py}
+      - {kind: class, name: Account, file: crm/customers.py}
+      - {kind: method, name: balance, file: billing/accounts.py, parent: Account}
+      - {kind: method, name: balance, file: crm/customers.py, parent: Account}
+- id: python/identity/same-method-two-classes
+  intent: Two classes in one file with a same-named method keep both methods, and each self call reaches its own class.
+  constructs: [class_definition, function_definition, DIM-ID-3, DIM-CALL-2]
+  status: known_gap
+  gap: self calls resolve through one file-wide self.<name> key, so both classes' calls reach the last class's method.
+  files:
+    shop/totals.py: |
+      class Invoice:
+          def total(self):
+              return 1
+
+          def print_invoice(self):
+              return self.total()
+
+
+      class Order:
+          def total(self):
+              return 2
+
+          def print_order(self):
+              return self.total()
+  expect:
+    components:
+      - {kind: class, name: Invoice}
+      - {kind: class, name: Order}
+      - {kind: method, name: total, parent: Invoice, line: 2}
+      - {kind: method, name: total, parent: Order, line: 10}
+      - {kind: method, name: print_invoice, parent: Invoice}
+      - {kind: method, name: print_order, parent: Order}
+    edges:
+      - {from: {name: print_invoice}, to: {name: total, parent: Invoice}}
+      - {from: {name: print_order}, to: {name: total, parent: Order}}
+  current:
+    components:
+      - {kind: method, name: total, parent: Invoice, line: 2}
+      - {kind: method, name: total, parent: Order, line: 10}
+    edges:
+      - {from: {name: print_invoice}, to: {name: total, parent: Order}}
+      - {from: {name: print_order}, to: {name: total, parent: Order}}
+- id: python/identity/nested-depths
+  intent: The same name at module, class and inner-class level gives three distinct components.
+  constructs: [class_definition, function_definition, DIM-ID-5, DIM-K-2]
+  status: pass
+  e2e: true
+  files:
+    report/py_render.py: |
+      class PyReport:
+          def py_render(self):
+              return ""
+
+          class PySection:
+              def py_render(self):
+                  return ""
+
+
+      def py_render():
+          return ""
+  expect:
+    components:
+      - {kind: class, name: PyReport}
+      - {kind: class, name: PySection, parent: PyReport}
+      - {kind: method, name: py_render, parent: PyReport}
+      - {kind: method, name: py_render, parent: PySection}
+      - {kind: function, name: py_render, parent: null}
+- id: python/identity/several-lambdas
+  intent: Lambdas assigned to names are functions; anonymous lambdas in a list add no components.
+  constructs: [lambda, assignment, DIM-ID-6]
+  status: pass
+  files:
+    events/hooks.py: |
+      on_save = lambda record: record
+      on_load = lambda record: record
+      transforms = [lambda x: x + 1, lambda x: x * 2]
+  expect:
+    components:
+      - {kind: function, name: on_save}
+      - {kind: function, name: on_load}
+      - {kind: variable, name: transforms}
+    absent:
+      - {name: x}
+      - {name: record}
+- id: python/identity/monkeypatched-method
+  intent: Assigning a function to a class attribute from outside the class adds no component.
+  constructs: [assignment, attribute, DIM-ID-8]
+  status: pass
+  files:
+    cart/cart.py: |
+      class Cart:
+          def add(self, item):
+              return item
+
+
+      def empty_cart(cart):
+          return cart
+
+
+      Cart.clear = empty_cart
+  expect:
+    components:
+      - {kind: class, name: Cart}
+      - {kind: method, name: add, parent: Cart}
+      - {kind: function, name: empty_cart}
+    absent:
+      - {name: clear}
+- id: python/identity/conditional-def
+  intent: A function defined in both branches of an if/else gives two distinct components.
+  constructs: [if_statement, else_clause, function_definition, DIM-ID-9, DIM-K-3]
+  status: pass
+  files:
+    paths/home.py: |
+      import sys
+
+      if sys.platform == "win32":
+          def home_dir():
+              return "C:/Users"
+      else:
+          def home_dir():
+              return "/home"
+  expect:
+    components:
+      - {kind: function, name: home_dir, line: 4, parent: null}
+      - {kind: function, name: home_dir, line: 7, parent: null}
+- id: python/identity/redefinition
+  intent: A function defined twice in one module keeps both definitions with distinct IDs.
+  constructs: [function_definition, DIM-ID-9]
+  status: pass
+  files:
+    loaders/config.py: |
+      def load_config():
+          return {}
+
+
+      def load_config():
+          return {"debug": True}
+  expect:
+    components:
+      - {kind: function, name: load_config, line: 1}
+      - {kind: function, name: load_config, line: 5}
+- id: python/identity/typing-overload
+  intent: typing.overload stubs and their implementation are distinct components.
+  constructs: [decorated_definition, decorator, function_definition, DIM-ID-9]
+  status: pass
+  files:
+    parsing/values.py: |
+      from typing import overload
+
+
+      @overload
+      def to_number(value: str) -> int: ...
+      @overload
+      def to_number(value: bytes) -> int: ...
+      def to_number(value):
+          return int(value)
+  expect:
+    components:
+      - {kind: function, name: to_number, line: 5}
+      - {kind: function, name: to_number, line: 7}
+      - {kind: function, name: to_number, line: 8}
+- id: python/identity/property-setter
+  intent: A property getter and its setter share a name but stay two distinct methods.
+  constructs: [decorated_definition, decorator, function_definition, DIM-ID-9, DIM-ID-10, DIM-K-5]
+  status: pass
+  files:
+    models/account.py: |
+      class Account:
+          def __init__(self):
+              self._owner = ""
+
+          @property
+          def owner(self):
+              return self._owner
+
+          @owner.setter
+          def owner(self, value):
+              self._owner = value
+  expect:
+    components:
+      - {kind: class, name: Account}
+      - {name: __init__, parent: Account}
+      - {kind: method, name: owner, parent: Account, line: 6}
+      - {kind: method, name: owner, parent: Account, line: 10}

@@ -1,0 +1,177 @@
+- id: php/kinds/interface-abstract-class
+  intent: An interface and an abstract class get their kinds, and an abstract method call through $this links within the class.
+  constructs: [interface_declaration, class_declaration, abstract_modifier, method_declaration, DIM-K-1, DIM-K-5]
+  status: pass
+  e2e: true
+  files:
+    src/PhpShapes.php: |
+      <?php
+      namespace PhpApp\Shapes;
+      interface PhpShape
+      {
+          public function phpShapeArea();
+      }
+      abstract class PhpBaseShape implements PhpShape
+      {
+          abstract public function phpShapeName();
+          public function phpShapeDescribe() { return $this->phpShapeName(); }
+      }
+  expect:
+    components:
+      - {kind: interface, name: PhpShape}
+      - {kind: method, name: phpShapeArea, parent: PhpShape}
+      - {kind: class, name: PhpBaseShape, attrs: {is_abstract: true}}
+      - {kind: method, name: phpShapeName, parent: PhpBaseShape, attrs: {is_abstract: true}}
+      - {kind: method, name: phpShapeDescribe, parent: PhpBaseShape}
+    edges:
+      - {from: {name: phpShapeDescribe}, to: {name: phpShapeName}}
+
+- id: php/kinds/enum-with-methods
+  intent: A backed enum is an enum, its cases are constants, and its methods are members that can call each other.
+  constructs: [enum_declaration, enum_case, method_declaration, DIM-K-1, DIM-K-5]
+  status: pass
+  files:
+    src/Status.php: |
+      <?php
+      namespace App\Domain;
+      enum Status: string
+      {
+          case Active = 'a';
+          case Closed = 'c';
+          public function label() { return $this->format(); }
+          private function format() { return 'x'; }
+      }
+  expect:
+    components:
+      - {kind: enum, name: Status}
+      - {kind: constant, name: Active, parent: Status}
+      - {kind: constant, name: Closed, parent: Status}
+      - {kind: method, name: label, parent: Status}
+      - {kind: method, name: format, parent: Status, attrs: {visibility: private}}
+    edges:
+      - {from: {name: label}, to: {name: format}}
+
+- id: php/kinds/trait-and-members
+  intent: A trait is a class-like container, and class constants, properties and constructors get their kinds.
+  constructs: [trait_declaration, const_declaration, property_declaration, static_modifier, DIM-K-1, DIM-K-5]
+  status: pass
+  files:
+    src/Config.php: |
+      <?php
+      namespace App\Config;
+      trait Cacheable
+      {
+          public function cache() {}
+      }
+      class Config
+      {
+          const VERSION = '1';
+          public static $instance;
+          private array $values = [];
+          public function __construct() {}
+      }
+  expect:
+    components:
+      - {kind: class, name: Cacheable}
+      - {kind: method, name: cache, parent: Cacheable}
+      - {kind: constant, name: VERSION, parent: Config}
+      - {kind: variable, name: instance, parent: Config, attrs: {is_static: true}}
+      - {kind: variable, name: values, parent: Config, attrs: {visibility: private}}
+      - {kind: constructor, name: __construct, parent: Config}
+
+- id: php/kinds/promoted-properties
+  intent: Constructor property promotion declares properties, which become variables of the class like ordinary properties.
+  constructs: [property_promotion_parameter, DIM-K-1, DIM-K-5]
+  status: known_gap
+  gap: Promoted constructor parameters are not extracted as properties.
+  files:
+    src/Svc.php: |
+      <?php
+      namespace App\Services;
+      class UserService
+      {
+          public function __construct(private Repo $repo, public int $limit = 10) {}
+      }
+  expect:
+    components:
+      - {kind: constructor, name: __construct, parent: UserService, attrs: {parameters: [repo, limit]}}
+      - {kind: variable, name: repo, parent: UserService}
+      - {kind: variable, name: limit, parent: UserService}
+  current:
+    components:
+      - {kind: constructor, name: __construct, parent: UserService, attrs: {parameters: [repo, limit]}}
+    absent:
+      - {name: repo}
+      - {name: limit}
+
+- id: php/kinds/locals-not-components
+  intent: Locals, parameters, destructured bindings and loop variables do not become components.
+  constructs: [assignment_expression, list_literal, foreach_statement, simple_parameter, DIM-K-4]
+  status: pass
+  files:
+    src/Work.php: |
+      <?php
+      namespace App\Jobs;
+      class Work
+      {
+          public function run($input)
+          {
+              $total = $input;
+              [$first, $second] = [1, 2];
+              foreach ([1] as $item) { $total += $item; }
+              return $total + $first + $second;
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: run, parent: Work, attrs: {parameters: [input]}}
+    absent:
+      - {name: total}
+      - {name: first}
+      - {name: second}
+      - {name: item}
+      - {name: input}
+
+- id: php/kinds/nested-function-definition
+  intent: A function declared inside another function is global in PHP, so it is a top-level function and callable by bare name.
+  constructs: [function_definition, compound_statement, DIM-K-2]
+  status: pass
+  files:
+    src/nested.php: |
+      <?php
+      function outer() {
+          function inner() { return 1; }
+          return inner();
+      }
+  expect:
+    components:
+      - {kind: function, name: outer, parent: null}
+      - {kind: function, name: inner, parent: null}
+    edges:
+      - {from: {name: outer}, to: {name: inner}}
+
+- id: php/kinds/anonymous-class-members
+  intent: A method of an anonymous class created inside a method is not reported as a method of the enclosing class.
+  constructs: [anonymous_class, object_creation_expression, DIM-K-2]
+  status: known_gap
+  gap: The anonymous class is skipped but its method go is attached to the enclosing class Maker.
+  files:
+    src/Anon.php: |
+      <?php
+      namespace App\Make;
+      class Maker
+      {
+          public function make()
+          {
+              return new class { public function go() { return 1; } };
+          }
+      }
+  expect:
+    components:
+      - {kind: method, name: make, parent: Maker}
+    absent:
+      - {name: go, parent: Maker}
+  current:
+    components:
+      - {kind: method, name: make, parent: Maker}
+      - {kind: method, name: go, parent: Maker, line: 7}

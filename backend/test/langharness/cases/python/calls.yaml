@@ -1,0 +1,597 @@
+- id: python/calls/bare-call-same-file-and-import
+  intent: A bare call reaches a function in the same file and a function imported from another module.
+  constructs: [call, import_from_statement, DIM-CALL-1]
+  status: pass
+  files:
+    orders/place.py: |
+      from orders.notify import send_receipt
+
+
+      def validate_order(order):
+          return order
+
+
+      def place_order(order):
+          validate_order(order)
+          send_receipt(order)
+    orders/notify.py: |
+      def send_receipt(order):
+          return order
+  expect:
+    components:
+      - {kind: function, name: validate_order}
+      - {kind: function, name: place_order}
+      - {kind: function, name: send_receipt}
+    edges:
+      - {from: {name: place_order}, to: {name: validate_order}}
+      - {from: {name: place_order}, to: {name: send_receipt}}
+  metamorphic_gaps:
+    MR-4: The imported call moves to the shadow copy's send_receipt; imports are not used to pick the target.
+- id: python/calls/bare-call-prefers-same-file
+  intent: A bare call to a name defined in the same file reaches that definition, not a same-named function elsewhere.
+  constructs: [call, DIM-CALL-1, DIM-CALL-12]
+  status: pass
+  files:
+    alpha/checks.py: |
+      def check(value):
+          return value
+
+
+      def run_checks(value):
+          return check(value)
+    beta/rules.py: |
+      def check(value):
+          return not value
+  expect:
+    components:
+      - {kind: function, name: check, file: alpha/checks.py}
+      - {kind: function, name: check, file: beta/rules.py}
+      - {kind: function, name: run_checks}
+    edges:
+      - {from: {name: run_checks}, to: {name: check, file: alpha/checks.py}}
+    no_edges:
+      - {from: {name: run_checks}, to: {name: check, file: beta/rules.py}}
+- id: python/calls/self-call-other-class-same-name
+  intent: self.helper() reaches the enclosing class's helper, not a same-named method of a class in another file.
+  constructs: [call, attribute, DIM-CALL-2]
+  status: known_gap
+  gap: self.helper() resolves by name across the repo and reaches Worker.helper in another file.
+  files:
+    app/service.py: |
+      class Service:
+          def run(self):
+              return self.helper()
+
+          def helper(self):
+              return 1
+    app/worker.py: |
+      class Worker:
+          def helper(self):
+              return 2
+  expect:
+    components:
+      - {kind: method, name: helper, parent: Service}
+      - {kind: method, name: helper, parent: Worker}
+      - {kind: method, name: run, parent: Service}
+    edges:
+      - {from: {name: run}, to: {name: helper, parent: Service}}
+    no_edges:
+      - {from: {name: run}, to: {name: helper, parent: Worker}}
+  metamorphic_gaps:
+    MR-8b: A refresh resolves calls differently from a full index of the same tree.
+    INV-7: Call resolution depends on file enumeration order; reversing it changes the target.
+  current:
+    edges:
+      - {from: {name: run}, to: {name: helper, parent: Worker}}
+- id: python/calls/super-call
+  intent: super().save() reaches the base class's save, not the overriding method itself.
+  constructs: [call, attribute, DIM-CALL-3]
+  status: known_gap
+  gap: super().save() produces no edge to the base class method.
+  files:
+    models/records.py: |
+      class BaseRecord:
+          def save(self):
+              return True
+
+
+      class AuditedRecord(BaseRecord):
+          def save(self):
+              return super().save()
+  expect:
+    components:
+      - {kind: method, name: save, parent: BaseRecord}
+      - {kind: method, name: save, parent: AuditedRecord}
+    edges:
+      - {from: {name: save, parent: AuditedRecord}, to: {name: save, parent: BaseRecord}}
+    no_edges:
+      - {from: {name: save, parent: AuditedRecord}, to: {name: save, parent: AuditedRecord}}
+  current:
+    components:
+      - {kind: method, name: save, parent: BaseRecord}
+      - {kind: method, name: save, parent: AuditedRecord}
+    edges: []
+- id: python/calls/qualified-static-call
+  intent: Class.method() reaches that class's method when another class has a same-named method.
+  constructs: [call, attribute, DIM-CALL-4]
+  status: pass
+  files:
+    text/clean.py: |
+      class Formatter:
+          @staticmethod
+          def clean(text):
+              return text.strip()
+
+
+      class Sanitizer:
+          @staticmethod
+          def clean(text):
+              return text
+
+
+      def prepare(text):
+          return Formatter.clean(text)
+  expect:
+    components:
+      - {kind: method, name: clean, parent: Formatter}
+      - {kind: method, name: clean, parent: Sanitizer}
+      - {kind: function, name: prepare}
+    edges:
+      - {from: {name: prepare}, to: {name: clean, parent: Formatter}}
+    no_edges:
+      - {from: {name: prepare}, to: {name: clean, parent: Sanitizer}}
+- id: python/calls/import-module-alias
+  intent: "import pkg.mod as m; m.f() reaches f in pkg/mod.py."
+  constructs: [import_statement, aliased_import, call, attribute, DIM-CALL-5]
+  status: known_gap
+  gap: Calls through an import alias of a module produce no edge.
+  files:
+    pricing/rates.py: |
+      def current_rate():
+          return 1
+    shop/checkout.py: |
+      import pricing.rates as r
+
+
+      def checkout_total():
+          return r.current_rate()
+  expect:
+    components:
+      - {kind: function, name: current_rate}
+      - {kind: function, name: checkout_total}
+    edges:
+      - {from: {name: checkout_total}, to: {name: current_rate}}
+  current:
+    components:
+      - {kind: function, name: current_rate}
+      - {kind: function, name: checkout_total}
+    edges: []
+- id: python/calls/from-package-import-module
+  intent: "from pkg import mod; mod.f() reaches f in pkg/mod.py and not a same-named function in another module."
+  constructs: [import_from_statement, call, attribute, DIM-CALL-5]
+  status: known_gap
+  gap: Calls through a module imported with from-import produce no edge.
+  files:
+    pricing/rates.py: |
+      def lookup():
+          return 1
+    catalog/items.py: |
+      def lookup():
+          return 2
+    shop/cart.py: |
+      from pricing import rates
+
+
+      def cart_price():
+          return rates.lookup()
+  expect:
+    components:
+      - {kind: function, name: lookup, file: pricing/rates.py}
+      - {kind: function, name: lookup, file: catalog/items.py}
+      - {kind: function, name: cart_price}
+    edges:
+      - {from: {name: cart_price}, to: {name: lookup, file: pricing/rates.py}}
+    no_edges:
+      - {from: {name: cart_price}, to: {name: lookup, file: catalog/items.py}}
+  current:
+    components:
+      - {kind: function, name: cart_price}
+    edges: []
+- id: python/calls/import-name-alias
+  intent: "from pkg.mod import f as g; g() reaches f."
+  constructs: [import_from_statement, aliased_import, call, DIM-CALL-5]
+  status: known_gap
+  gap: A call through a renamed import (from m import f as g) produces no edge.
+  files:
+    geo/distance.py: |
+      def haversine(a, b):
+          return 0
+    trips/plan.py: |
+      from geo.distance import haversine as dist
+
+
+      def plan_trip(a, b):
+          return dist(a, b)
+  expect:
+    components:
+      - {kind: function, name: haversine}
+      - {kind: function, name: plan_trip}
+    edges:
+      - {from: {name: plan_trip}, to: {name: haversine}}
+  current:
+    components:
+      - {kind: function, name: haversine}
+      - {kind: function, name: plan_trip}
+    edges: []
+- id: python/calls/wildcard-import
+  intent: "from pkg.mod import *; f() reaches f in pkg/mod.py."
+  constructs: [import_from_statement, wildcard_import, call, DIM-CALL-5]
+  status: pass
+  files:
+    units/convert.py: |
+      def to_celsius(value):
+          return value
+    weather/report.py: |
+      from units.convert import *
+
+
+      def daily_report(value):
+          return to_celsius(value)
+  expect:
+    components:
+      - {kind: function, name: to_celsius}
+      - {kind: function, name: daily_report}
+    edges:
+      - {from: {name: daily_report}, to: {name: to_celsius}}
+  metamorphic_gaps:
+    MR-4: The call moves to the shadow copy's to_celsius; the wildcard import's module is not used.
+- id: python/calls/typed-parameter
+  intent: A call on a parameter annotated with a repo class reaches that class's method, not a same-named method of another class.
+  constructs: [typed_parameter, call, attribute, DIM-CALL-6]
+  status: pass
+  files:
+    logistics/carriers.py: |
+      class Carrier:
+          def dispatch(self):
+              return 1
+
+
+      class Drone:
+          def dispatch(self):
+              return 2
+
+
+      def ship(carrier: Carrier):
+          return carrier.dispatch()
+  expect:
+    components:
+      - {kind: method, name: dispatch, parent: Carrier}
+      - {kind: method, name: dispatch, parent: Drone}
+      - {kind: function, name: ship}
+    edges:
+      - {from: {name: ship}, to: {name: dispatch, parent: Carrier}}
+    no_edges:
+      - {from: {name: ship}, to: {name: dispatch, parent: Drone}}
+- id: python/calls/injected-field
+  intent: A call on a field assigned from a constructor in __init__ reaches that class's method.
+  constructs: [call, attribute, DIM-CALL-6, DIM-CALL-7, DIM-CALL-8]
+  status: pass
+  files:
+    store/repo.py: |
+      class OrderRepository:
+          def persist(self, order):
+              return order
+
+
+      class AuditLog:
+          def persist(self, order):
+              return order
+
+
+      class OrderService:
+          def __init__(self):
+              self.repository = OrderRepository()
+
+          def place(self, order):
+              return self.repository.persist(order)
+  expect:
+    components:
+      - {kind: method, name: persist, parent: OrderRepository}
+      - {kind: method, name: persist, parent: AuditLog}
+      - {name: __init__, parent: OrderService}
+      - {kind: method, name: place, parent: OrderService}
+    edges:
+      - {from: {name: __init__}, to: {name: OrderRepository}}
+      - {from: {name: place}, to: {name: persist, parent: OrderRepository}}
+    no_edges:
+      - {from: {name: place}, to: {name: persist, parent: AuditLog}}
+  metamorphic_gaps:
+    MR-4: The OrderRepository() call in __init__ moves to the shadow copy's class; same-file preference covers functions and methods only.
+- id: python/calls/constructor-call
+  intent: Instantiating a repo class from a function produces an edge to the class.
+  constructs: [call, DIM-CALL-7]
+  status: pass
+  files:
+    billing/invoice.py: |
+      class Invoice:
+          def __init__(self, amount):
+              self.amount = amount
+
+
+      def bill(amount):
+          return Invoice(amount)
+  expect:
+    components:
+      - {kind: class, name: Invoice}
+      - {name: __init__, parent: Invoice}
+      - {kind: function, name: bill}
+    edges:
+      - {from: {name: bill}, to: {name: Invoice}}
+  metamorphic_gaps:
+    MR-4: Invoice(amount) moves to the shadow copy's Invoice class; same-file preference covers functions and methods only.
+- id: python/calls/calls-from-init-and-property
+  intent: Calls inside __init__ and inside a property getter are attributed to them.
+  constructs: [call, decorated_definition, DIM-CALL-8]
+  status: pass
+  files:
+    profile/profile.py: |
+      def clean_name(value):
+          return value.strip()
+
+
+      def format_label(value):
+          return value.title()
+
+
+      class Profile:
+          def __init__(self, name):
+              self.name = clean_name(name)
+
+          @property
+          def label(self):
+              return format_label(self.name)
+  expect:
+    components:
+      - {kind: function, name: clean_name}
+      - {kind: function, name: format_label}
+      - {kind: class, name: Profile}
+      - {kind: method, name: label, parent: Profile}
+    edges:
+      - {from: {name: __init__, parent: Profile}, to: {name: clean_name}}
+      - {from: {name: label}, to: {name: format_label}}
+- id: python/calls/calls-in-lambda-and-comprehension
+  intent: Calls inside a lambda or a comprehension in a function body are attributed to the enclosing function.
+  constructs: [call, lambda, list_comprehension, DIM-CALL-9]
+  status: pass
+  files:
+    data/clean.py: |
+      def normalize(value):
+          return value
+
+
+      def score(value):
+          return 1
+
+
+      def prepare(values):
+          return sorted([normalize(v) for v in values], key=lambda v: score(v))
+  expect:
+    components:
+      - {kind: function, name: normalize}
+      - {kind: function, name: score}
+      - {kind: function, name: prepare}
+    edges:
+      - {from: {name: prepare}, to: {name: normalize}}
+      - {from: {name: prepare}, to: {name: score}}
+- id: python/calls/call-in-nested-def
+  intent: A call inside a nested def is attributed to the nested function, not the enclosing one.
+  constructs: [call, function_definition, DIM-CALL-9]
+  status: pass
+  files:
+    jobs/retry.py: |
+      def log_attempt():
+          return None
+
+
+      def with_retry():
+          def attempt():
+              log_attempt()
+          return attempt
+  expect:
+    components:
+      - {kind: function, name: log_attempt}
+      - {kind: function, name: with_retry}
+      - {name: attempt, parent: with_retry}
+    edges:
+      - {from: {name: attempt}, to: {name: log_attempt}}
+    no_edges:
+      - {from: {name: with_retry}, to: {name: log_attempt}}
+- id: python/calls/chained-call
+  intent: In a chained call, the first call reaches the repo function and the second reaches the method of the annotated return type.
+  constructs: [call, attribute, DIM-CALL-11]
+  status: known_gap
+  gap: A method called on the result of a call with an annotated return type produces no edge.
+  files:
+    db/query.py: |
+      class QueryBuilder:
+          def where(self, clause):
+              return self
+
+
+      def select() -> QueryBuilder:
+          return QueryBuilder()
+
+
+      def active_users():
+          return select().where("active")
+  expect:
+    components:
+      - {kind: class, name: QueryBuilder}
+      - {kind: method, name: where, parent: QueryBuilder}
+      - {kind: function, name: select}
+      - {kind: function, name: active_users}
+    edges:
+      - {from: {name: select}, to: {name: QueryBuilder}}
+      - {from: {name: active_users}, to: {name: select}}
+      - {from: {name: active_users}, to: {name: where}}
+  current:
+    components:
+      - {kind: method, name: where, parent: QueryBuilder}
+    edges:
+      - {from: {name: select}, to: {name: QueryBuilder}}
+      - {from: {name: active_users}, to: {name: select}}
+  metamorphic_gaps:
+    MR-4: QueryBuilder() inside select moves to the shadow copy's class.
+- id: python/calls/parameter-shadows-function
+  intent: Calling a parameter that shadows a repo function produces no edge to that function.
+  constructs: [call, identifier, DIM-CALL-12]
+  status: known_gap
+  gap: A call through a parameter that shadows a repo function links to that function.
+  files:
+    pipeline/steps.py: |
+      def transform(value):
+          return value
+
+
+      def apply_step(transform, value):
+          return transform(value)
+  expect:
+    components:
+      - {kind: function, name: transform}
+      - {kind: function, name: apply_step}
+    no_edges:
+      - {from: {name: apply_step}, to: {name: transform}}
+  current:
+    edges:
+      - {from: {name: apply_step}, to: {name: transform}}
+- id: python/calls/external-import-same-name
+  intent: A call to a name imported from an external library produces no edge to a same-named repo function.
+  constructs: [import_from_statement, call, DIM-CALL-13]
+  status: known_gap
+  gap: A call to a name imported from an external package links to a same-named repo function.
+  files:
+    feeds/reader.py: |
+      from external_lib import parse
+
+
+      def read_feed(text):
+          return parse(text)
+    feeds/legacy.py: |
+      def parse(text):
+          return text
+  expect:
+    components:
+      - {kind: function, name: parse}
+      - {kind: function, name: read_feed}
+    no_edges:
+      - {from: {name: read_feed}, to: {name: parse}}
+  current:
+    edges:
+      - {from: {name: read_feed}, to: {name: parse}}
+  metamorphic_gaps:
+    MR-4: The wrong edge moves to the shadow copy's parse.
+- id: python/calls/external-import-class-same-name
+  intent: Instantiating a class imported from an external package produces no edge to a same-named repo class.
+  constructs: [import_from_statement, call, DIM-CALL-13]
+  status: known_gap
+  gap: Instantiating a class imported from an external package links to a same-named repo class.
+  metamorphic_gaps:
+    MR-4: Adding copies of the files in another directory retargets or drops calls; resolution ignores scope and imports.
+  files:
+    mail/send.py: |
+      from mail_lib import Message
+
+
+      def send_welcome(address):
+          return Message(address)
+    chat/models.py: |
+      class Message:
+          pass
+  expect:
+    components:
+      - {kind: class, name: Message}
+      - {kind: function, name: send_welcome}
+    no_edges:
+      - {from: {name: send_welcome}, to: {name: Message}}
+  current:
+    edges:
+      - {from: {name: send_welcome}, to: {name: Message}}
+- id: python/calls/private-helper
+  intent: A call to a module-private helper reaches the helper in the same module, and the helper is private.
+  constructs: [call, DIM-CALL-14]
+  status: pass
+  files:
+    text/slug.py: |
+      def _normalize(text):
+          return text.lower()
+
+
+      def slugify(text):
+          return _normalize(text)
+    text/other.py: |
+      def _normalize(text):
+          return text
+  expect:
+    components:
+      - {kind: function, name: _normalize, file: text/slug.py, attrs: {visibility: private}}
+      - {kind: function, name: _normalize, file: text/other.py, attrs: {visibility: private}}
+      - {kind: function, name: slugify, attrs: {visibility: public}}
+    edges:
+      - {from: {name: slugify}, to: {name: _normalize, file: text/slug.py}}
+- id: python/calls/name-mangled-method
+  intent: A self call to a double-underscore method reaches that private method.
+  constructs: [call, attribute, DIM-CALL-14]
+  status: pass
+  files:
+    vault/store.py: |
+      class Vault:
+          def __seal(self):
+              return True
+
+          def close(self):
+              return self.__seal()
+  expect:
+    components:
+      - {kind: method, name: __seal, parent: Vault, attrs: {visibility: private}}
+      - {kind: method, name: close, parent: Vault}
+    edges:
+      - {from: {name: close}, to: {name: __seal}}
+- id: python/calls/direct-recursion
+  intent: A function that calls itself has an edge to itself.
+  constructs: [call, DIM-CALL-15]
+  status: known_gap
+  gap: Self-calls are filtered out of the call graph, so direct recursion has no edge.
+  files:
+    maths/factorial.py: |
+      def factorial(n):
+          return 1 if n <= 1 else n * factorial(n - 1)
+  expect:
+    components:
+      - {kind: function, name: factorial}
+    edges:
+      - {from: {name: factorial}, to: {name: factorial}}
+  current:
+    components:
+      - {kind: function, name: factorial}
+    edges: []
+  metamorphic_gaps:
+    MR-4: The recursive call resolves to the shadow copy's factorial in another file.
+- id: python/calls/mutual-recursion
+  intent: Two mutually recursive functions each have an edge to the other.
+  constructs: [call, DIM-CALL-15]
+  status: pass
+  files:
+    maths/parity.py: |
+      def is_even(n):
+          return True if n == 0 else is_odd(n - 1)
+
+
+      def is_odd(n):
+          return False if n == 0 else is_even(n - 1)
+  expect:
+    components:
+      - {kind: function, name: is_even}
+      - {kind: function, name: is_odd}
+    edges:
+      - {from: {name: is_even}, to: {name: is_odd}}
+      - {from: {name: is_odd}, to: {name: is_even}}

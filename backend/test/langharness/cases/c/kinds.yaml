@@ -1,0 +1,198 @@
+- id: c/kinds/top-level-forms
+  intent: Top-level struct, union, enum, function, global variable and const global each become one component of the matching kind.
+  constructs: [struct_specifier, union_specifier, enum_specifier, function_definition, declaration, type_qualifier, DIM-K-1, DIM-K-5]
+  status: pass
+  files:
+    app/forms.c: |
+      struct point {
+          int x;
+      };
+      union value {
+          int i;
+      };
+      enum color { RED, GREEN };
+      int frame_count = 0;
+      const int max_frames = 60;
+      int next_frame(void) {
+          return frame_count + 1;
+      }
+  expect:
+    components:
+      - {kind: class, name: point, parent: null, line: 1, end_line: 3}
+      - {name: x, parent: point, line: 2}
+      - {kind: class, name: value, parent: null, line: 4, end_line: 6}
+      - {name: i, parent: value, line: 5}
+      - {kind: enum, name: color, parent: null, line: 7}
+      - {kind: variable, name: frame_count, parent: null, line: 8}
+      - {kind: constant, name: max_frames, parent: null, line: 9}
+      - {kind: function, name: next_frame, parent: null, line: 10, end_line: 12}
+    closed_edges: false
+- id: c/kinds/typedef-struct-and-alias
+  intent: An anonymous struct named by typedef becomes a class under the typedef name; a plain scalar typedef is not a component.
+  constructs: [type_definition, struct_specifier, DIM-K-1, DIM-K-5]
+  status: pass
+  files:
+    geo/types.c: |
+      typedef unsigned int meters_t;
+      typedef struct {
+          meters_t lat;
+          meters_t lon;
+      } location_t;
+      typedef enum { NORTH, SOUTH } heading_t;
+  expect:
+    components:
+      - {kind: class, name: location_t, parent: null, line: 2, end_line: 5}
+      - {name: lat, parent: location_t, line: 3}
+      - {name: lon, parent: location_t, line: 4}
+      - {kind: enum, name: heading_t, parent: null, line: 6}
+    absent:
+      - {name: meters_t}
+- id: c/kinds/nested-struct-member
+  intent: A struct declared directly inside another struct body is a component, and its fields belong to it rather than to the outer struct.
+  constructs: [struct_specifier, field_declaration_list, DIM-K-2]
+  status: known_gap
+  gap: A struct declared inside a struct body is parsed as a field declaration and skipped, so it and its fields are lost.
+  files:
+    hw/regs.c: |
+      struct device {
+          int id;
+          struct registers {
+              int ctrl;
+              int status;
+          };
+      };
+  expect:
+    components:
+      - {kind: class, name: device, parent: null, line: 1, end_line: 7}
+      - {name: id, parent: device, line: 2}
+      - {kind: class, name: registers, line: 3, end_line: 6}
+      - {name: ctrl, parent: registers, line: 4}
+      - {name: status, parent: registers, line: 5}
+    absent:
+      - {name: ctrl, parent: device}
+  current:
+    components:
+      - {kind: class, name: device, parent: null, line: 1, end_line: 7}
+      - {kind: variable, name: id, parent: device, line: 2}
+    absent:
+      - {name: registers}
+      - {name: ctrl}
+      - {name: status}
+- id: c/kinds/declarations-inside-ifdef
+  intent: Functions and globals declared inside '#ifdef' and '#if' blocks are still extracted.
+  constructs: [preproc_ifdef, preproc_if, preproc_elif, function_definition, DIM-K-3]
+  status: pass
+  files:
+    cfg/features.c: |
+      #ifdef WITH_LOGGING
+      int log_level = 2;
+      void log_flush(void) {
+      }
+      #endif
+      #if VERSION > 2
+      int feature_v3(void) { return 3; }
+      #elif VERSION > 1
+      int feature_v2(void) { return 2; }
+      #endif
+  expect:
+    components:
+      - {kind: variable, name: log_level, line: 2}
+      - {kind: function, name: log_flush, line: 3}
+      - {kind: function, name: feature_v3, line: 7}
+      - {kind: function, name: feature_v2, line: 9}
+- id: c/kinds/locals-and-params-not-components
+  intent: Parameters, locals, static locals and loop variables inside a function do not become components.
+  constructs: [parameter_declaration, declaration, for_statement, DIM-K-4]
+  status: pass
+  files:
+    calc/sum.c: |
+      int sum_values(const int *values, int count) {
+          int total = 0;
+          static int calls = 0;
+          calls++;
+          for (int i = 0; i < count; i++) {
+              int v = values[i];
+              total += v;
+          }
+          return total;
+      }
+  expect:
+    components:
+      - {kind: function, name: sum_values, line: 1, end_line: 10, attrs: {parameters: [values, count]}}
+    absent:
+      - {name: values}
+      - {name: count}
+      - {name: total}
+      - {name: calls}
+      - {name: i}
+      - {name: v}
+- id: c/kinds/name-from-declarator
+  intent: A function returning a struct pointer and a function returning a function pointer are named from their declarators, not from the return type.
+  constructs: [function_declarator, pointer_declarator, parenthesized_declarator, DIM-K-6]
+  status: pass
+  files:
+    list/node.c: |
+      struct node {
+          int value;
+      };
+      struct node *node_create(int value) {
+          return 0;
+      }
+      int add_one(int x) { return x + 1; }
+      int (*pick_op(int code))(int) {
+          return add_one;
+      }
+  expect:
+    components:
+      - {kind: class, name: node, line: 1, end_line: 3}
+      - {name: value, parent: node, line: 2}
+      - {kind: function, name: node_create, line: 4, end_line: 6}
+      - {kind: function, name: add_one, line: 7}
+      - {kind: function, name: pick_op, line: 8, end_line: 10}
+    closed_edges: false
+- id: c/kinds/macros
+  intent: An object-like '#define' constant and a function-like macro are modeled as a constant and a function.
+  constructs: [preproc_def, preproc_function_def, DIM-K-1]
+  status: known_gap
+  gap: Macros are not modeled, so '#define' constants and function-like macros yield no component and calls to them no edge.
+  files:
+    util/macros.c: |
+      #define BUFFER_SIZE 256
+      #define CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+      int fit(int v) {
+          return CLAMP(v, 0, BUFFER_SIZE);
+      }
+  expect:
+    components:
+      - {kind: constant, name: BUFFER_SIZE, line: 1}
+      - {kind: function, name: CLAMP, line: 2}
+      - {kind: function, name: fit, line: 3}
+    edges:
+      - {from: {name: fit}, to: {name: CLAMP}}
+  current:
+    components:
+      - {kind: function, name: fit, line: 3}
+    absent:
+      - {name: BUFFER_SIZE}
+      - {name: CLAMP}
+- id: c/kinds/function-pointer-global
+  intent: A global function-pointer variable is a variable, not a function, and an extern prototype is a single function component.
+  constructs: [declaration, function_declarator, storage_class_specifier, DIM-K-5]
+  status: pass
+  metamorphic_gaps:
+    MR-4: "The call through on_ready links to the shadow copy's on_ready variable instead of the same-file one."
+  files:
+    io/hooks.c: |
+      extern int io_poll(int fd);
+      int (*on_ready)(int fd) = 0;
+      void io_wait(int fd) {
+          if (on_ready) on_ready(fd);
+      }
+  expect:
+    components:
+      - {kind: function, name: io_poll, line: 1}
+      - {kind: variable, name: on_ready, line: 2}
+      - {kind: function, name: io_wait, line: 3}
+    absent:
+      - {kind: function, name: on_ready}
+    closed_edges: false

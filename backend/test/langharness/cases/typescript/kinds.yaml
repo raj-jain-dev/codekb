@@ -1,0 +1,403 @@
+- id: typescript/kinds/top-level-forms
+  intent: Top-level function, class, interface, const and let declarations each give one component of the right kind.
+  constructs: [function_declaration, class_declaration, interface_declaration, lexical_declaration, DIM-K-1]
+  status: pass
+  e2e: true
+  files:
+    src/catalog.ts: |
+      export const tsMaxItems = 50;
+      export let tsCurrentPage = 1;
+      export function tsListItems(): string[] {
+        return [];
+      }
+      export interface TsCatalogItem {
+        sku: string;
+      }
+      export class TsCatalog {
+        tsCatalogSize(): number {
+          return tsMaxItems;
+        }
+      }
+  expect:
+    components:
+      - {kind: constant, name: tsMaxItems, parent: null, line: 1}
+      - {kind: variable, name: tsCurrentPage, parent: null, line: 2}
+      - {kind: function, name: tsListItems, parent: null, line: 3, end_line: 5}
+      - {kind: interface, name: TsCatalogItem, parent: null, line: 6}
+      - {kind: class, name: TsCatalog, parent: null, line: 9, end_line: 13}
+      - {kind: method, name: tsCatalogSize, parent: TsCatalog, line: 10}
+
+- id: typescript/kinds/generator-function
+  intent: A top-level generator function declaration gives a function component.
+  constructs: [generator_function_declaration, yield_expression, DIM-K-1]
+  status: known_gap
+  gap: generator_function_declaration is not extracted, so the generator is missing.
+  files:
+    src/pages.ts: |
+      export function* pageNumbers(count: number): Generator<number> {
+        for (let page = 1; page <= count; page++) {
+          yield page;
+        }
+      }
+  expect:
+    components:
+      - {kind: function, name: pageNumbers, parent: null, line: 1}
+    absent:
+      - {name: page}
+  current:
+    absent:
+      - {name: pageNumbers}
+
+- id: typescript/kinds/enum-and-const-enum
+  intent: An enum and a const enum each give an enum component.
+  constructs: [enum_declaration, enum_body, enum_assignment, DIM-K-1, DIM-K-5]
+  status: known_gap
+  gap: enum_declaration is not extracted, so neither enum is a component.
+  files:
+    src/status.ts: |
+      export enum OrderStatus {
+        Open,
+        Closed,
+      }
+      export const enum Priority {
+        Low = 1,
+        High = 2,
+      }
+  expect:
+    components:
+      - {kind: enum, name: OrderStatus, parent: null, line: 1}
+      - {kind: enum, name: Priority, parent: null, line: 5}
+  current:
+    absent:
+      - {name: OrderStatus}
+      - {name: Priority}
+
+- id: typescript/kinds/abstract-class
+  intent: An abstract class gives a class component, and its abstract and concrete methods stay its members.
+  constructs: [abstract_class_declaration, abstract_method_signature, DIM-K-1, DIM-K-5]
+  status: known_gap
+  gap: abstract_class_declaration is not extracted; its concrete method becomes a top-level function and its abstract method is lost.
+  files:
+    src/shape.ts: |
+      export abstract class Shape {
+        abstract area(): number;
+        describe(): string {
+          return "shape";
+        }
+      }
+  expect:
+    components:
+      - {kind: class, name: Shape, parent: null, line: 1, end_line: 6}
+      - {kind: method, name: area, parent: Shape, line: 2, attrs: {is_abstract: true}}
+      - {kind: method, name: describe, parent: Shape, line: 3}
+  current:
+    components:
+      - {kind: function, name: describe, parent: null, line: 3}
+    absent:
+      - {name: Shape}
+      - {name: area}
+
+- id: typescript/kinds/type-alias-and-ambient
+  intent: A type alias and an ambient function declaration produce no bogus components, and a regular function next to them is kept.
+  constructs: [type_alias_declaration, ambient_declaration, function_signature, DIM-K-1]
+  status: pass
+  files:
+    src/types.ts: |
+      export type OrderId = string;
+      declare function externalHash(input: string): string;
+      export function orderKey(id: OrderId): string {
+        return id;
+      }
+  expect:
+    components:
+      - {kind: function, name: orderKey, parent: null, line: 3}
+    absent:
+      - {name: id}
+      - {name: input}
+      - {kind: function, name: externalHash}
+
+- id: typescript/kinds/nested-in-class-and-namespace
+  intent: A class inside a namespace keeps its members, and a function nested in a method is a function whose parent is the method.
+  constructs: [internal_module, class_declaration, method_definition, function_declaration, DIM-K-2]
+  status: known_gap
+  gap: The function nested in a method becomes a method of the class instead of a function under the method.
+  files:
+    src/shop.ts: |
+      export namespace Shop {
+        export class Basket {
+          total(): number {
+            function round(value: number): number {
+              return Math.round(value);
+            }
+            return round(1.5);
+          }
+        }
+      }
+  expect:
+    components:
+      - {kind: class, name: Basket, line: 2}
+      - {kind: method, name: total, parent: Basket, line: 3}
+      - {kind: function, name: round, parent: total, line: 4}
+    edges:
+      - {from: {name: total}, to: {name: round}}
+  current:
+    components:
+      - {kind: class, name: Basket, line: 2}
+      - {kind: method, name: total, parent: Basket, line: 3}
+      - {kind: method, name: round, parent: Basket, line: 4}
+    edges:
+      - {from: {name: total}, to: {name: round}}
+  metamorphic_gaps:
+    MR-4: With a copy of the file in another directory, the call round(1.5) resolves to the copy's round instead of the one in its own file.
+
+- id: typescript/kinds/class-expression-and-static-block
+  intent: A class expression bound to a const gives a class with its methods, and a static block produces no bogus component.
+  constructs: [class, class_static_block, DIM-K-2]
+  status: known_gap
+  gap: The class expression becomes a constant, and its method becomes a top-level function.
+  files:
+    src/registry.ts: |
+      export const Registry = class {
+        static entries: string[] = [];
+        static {
+          Registry.entries.push("default");
+        }
+        register(name: string): void {}
+      };
+  expect:
+    components:
+      - {kind: class, name: Registry, parent: null, line: 1}
+      - {kind: method, name: register, parent: Registry, line: 6}
+  current:
+    components:
+      - {kind: constant, name: Registry, parent: null, line: 1}
+      - {kind: function, name: register, parent: null, line: 6}
+
+- id: typescript/kinds/declarations-in-try-and-if
+  intent: Functions declared inside top-level if, try and catch blocks are components.
+  constructs: [if_statement, try_statement, catch_clause, function_declaration, DIM-K-3]
+  status: pass
+  files:
+    src/setup.ts: |
+      declare const isBrowser: boolean;
+      if (isBrowser) {
+        function attachListeners(): void {}
+        attachListeners();
+      }
+      try {
+        function loadSettings(): void {}
+        loadSettings();
+      } catch (error) {
+        function reportFailure(): void {}
+        reportFailure();
+      }
+  expect:
+    components:
+      - {kind: function, name: attachListeners, line: 3}
+      - {kind: function, name: loadSettings, line: 7}
+      - {kind: function, name: reportFailure, line: 10}
+    absent:
+      - {name: error}
+
+- id: typescript/kinds/locals-not-components
+  intent: Locals, destructured bindings, loop variables and parameters inside a function do not become components.
+  constructs: [lexical_declaration, variable_declaration, object_pattern, array_pattern, required_parameter, for_in_statement, DIM-K-4]
+  status: known_gap
+  gap: Function locals become top-level components, some named after the initializer instead of the binding, and one overwrites another.
+  files:
+    src/totals.ts: |
+      export function orderTotal(order: { lines: number[]; tax: number }): number {
+        const subtotal = order.lines.reduce((a, b) => a + b, 0);
+        let rounded = Math.round(subtotal);
+        var legacy = rounded;
+        const { tax } = order;
+        const [first] = order.lines;
+        for (const line of order.lines) {
+          rounded += line;
+        }
+        return legacy + tax + first;
+      }
+  expect:
+    components:
+      - {kind: function, name: orderTotal, parent: null, line: 1}
+    absent:
+      - {name: subtotal}
+      - {name: rounded}
+      - {name: legacy}
+      - {name: tax}
+      - {name: first}
+      - {name: line}
+      - {name: order}
+      - {name: a}
+      - {name: b}
+  current:
+    components:
+      - {kind: function, name: orderTotal, parent: null, line: 1}
+      - {kind: function, name: subtotal, parent: null, line: 2}
+      - {kind: variable, name: rounded, parent: null, line: 4}
+      - {kind: constant, name: order, parent: null, line: 5}
+    invariants_violated: [INV-1]
+
+- id: typescript/kinds/top-level-destructuring
+  intent: A top-level destructuring declaration does not produce a component named after its initializer.
+  constructs: [object_pattern, lexical_declaration, import_statement, DIM-K-4, DIM-K-6]
+  status: known_gap
+  gap: The destructuring declaration becomes a constant named after the initializer, settings.
+  files:
+    src/settings.ts: |
+      import { settings } from "./config";
+      export const { host, port } = settings;
+      export function address(): string {
+        return host + ":" + port;
+      }
+  expect:
+    components:
+      - {kind: function, name: address, parent: null, line: 3}
+    absent:
+      - {name: settings}
+  current:
+    components:
+      - {kind: constant, name: settings, parent: null, line: 2}
+      - {kind: function, name: address, parent: null, line: 3}
+
+- id: typescript/kinds/constructor-kind
+  intent: A class constructor gives a constructor component under its class.
+  constructs: [method_definition, DIM-K-5]
+  status: known_gap
+  gap: The constructor is a method named constructor rather than a constructor component.
+  files:
+    src/account.ts: |
+      export class Account {
+        balance: number;
+        constructor(initial: number) {
+          this.balance = initial;
+        }
+      }
+  expect:
+    components:
+      - {kind: class, name: Account, line: 1}
+      - {kind: constructor, parent: Account, line: 3}
+  current:
+    components:
+      - {kind: class, name: Account, line: 1}
+      - {kind: method, name: constructor, parent: Account, line: 3}
+    absent:
+      - {kind: constructor}
+
+- id: typescript/kinds/getter-setter
+  intent: A getter and a setter for one property give two distinct methods of the class.
+  constructs: [method_definition, DIM-K-5]
+  status: pass
+  files:
+    src/temperature.ts: |
+      export class Temperature {
+        private celsius = 0;
+        get fahrenheit(): number {
+          return this.celsius * 1.8 + 32;
+        }
+        set fahrenheit(value: number) {
+          this.celsius = (value - 32) / 1.8;
+        }
+      }
+  expect:
+    components:
+      - {kind: class, name: Temperature}
+      - {kind: method, name: fahrenheit, parent: Temperature, line: 3}
+      - {kind: method, name: fahrenheit, parent: Temperature, line: 6}
+    absent:
+      - {name: value}
+
+- id: typescript/kinds/interface-members
+  intent: Interface method signatures are methods of the interface.
+  constructs: [interface_declaration, interface_body, method_signature, property_signature, DIM-K-5]
+  status: known_gap
+  gap: Interface method signatures are not extracted, so the interface has no members.
+  files:
+    src/gateway.ts: |
+      export interface PaymentGateway {
+        charge(amount: number): boolean;
+        readonly name: string;
+      }
+  expect:
+    components:
+      - {kind: interface, name: PaymentGateway, parent: null}
+      - {kind: method, name: charge, parent: PaymentGateway, line: 2}
+  current:
+    components:
+      - {kind: interface, name: PaymentGateway, parent: null}
+    absent:
+      - {name: charge}
+
+- id: typescript/kinds/names-from-name-field
+  intent: Async, static and decorated methods and a named function expression take their names from the name field.
+  constructs: [method_definition, function_expression, decorator, DIM-K-6]
+  status: pass
+  files:
+    src/loader.ts: |
+      declare function Cached(): MethodDecorator;
+      export class Loader {
+        static async loadAll(): Promise<void> {}
+        @Cached()
+        async fetchOne(id: string): Promise<void> {}
+      }
+      export const parseRow = function decodeRow(row: string): string[] {
+        return row.split(",");
+      };
+  expect:
+    components:
+      - {kind: class, name: Loader}
+      - {kind: method, name: loadAll, parent: Loader, line: 3}
+      - {kind: method, name: fetchOne, parent: Loader}
+      - {kind: function, name: parseRow, parent: null, line: 7}
+    absent:
+      - {name: async}
+      - {name: static}
+      - {name: id}
+      - {name: row}
+
+- id: typescript/kinds/const-arrow-function
+  intent: An arrow function bound to a const gives one function named after the binding.
+  constructs: [lexical_declaration, variable_declarator, arrow_function, DIM-K-1, DIM-K-6]
+  status: known_gap
+  gap: Each const-bound arrow gives two components, the named function and a second parentless function named anonymous for the same lines.
+  files:
+    src/labels.ts: |
+      export const toLabel = (value: number): string => {
+        return String(value);
+      };
+      export const toCode = (n: number) => n.toString(16);
+  expect:
+    components:
+      - {kind: function, name: toLabel, parent: null, line: 1, end_line: 3}
+      - {kind: function, name: toCode, parent: null, line: 4}
+    absent:
+      - {name: anonymous}
+      - {name: value}
+      - {name: n}
+  current:
+    components:
+      - {kind: function, name: toLabel, parent: null, line: 1, end_line: 3}
+      - {kind: function, name: toCode, parent: null, line: 4}
+      - {kind: function, name: anonymous, parent: null, line: 1, end_line: 3}
+      - {kind: function, name: anonymous, parent: null, line: 4}
+
+- id: typescript/kinds/ambient-module
+  intent: An ambient module declaration for an external package adds no repo components for its signatures.
+  constructs: [ambient_declaration, module, function_signature, DIM-K-1]
+  status: pass
+  files:
+    src/types/legacy.d.ts: |
+      declare module "legacy-lib" {
+        export function legacyCall(): void;
+        export const legacyVersion: string;
+      }
+    src/use-legacy.ts: |
+      import { legacyCall } from "legacy-lib";
+      export function callLegacy(): void {
+        legacyCall();
+      }
+  expect:
+    components:
+      - {kind: function, name: callLegacy, file: src/use-legacy.ts}
+    absent:
+      - {name: legacyCall}

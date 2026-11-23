@@ -1,0 +1,134 @@
+- id: typescript/tsx/arrow-component
+  intent: A React component defined as an arrow function in a .tsx file gives one function component, and its call inside JSX is attributed to it.
+  constructs: [arrow_function, lexical_declaration, DIM-K-1, DIM-CALL-9]
+  status: known_gap
+  gap: The arrow gives a second parentless function named anonymous next to Badge, and the call inside the JSX expression is lost to a syntax error because .tsx is parsed with the plain TypeScript grammar.
+  files:
+    src/components/Badge.tsx: |
+      export function badgeLabel(count: number): string {
+        return count > 99 ? "99+" : String(count);
+      }
+      export const Badge = ({ count }: { count: number }) => {
+        return <span className="badge">{badgeLabel(count)}</span>;
+      };
+  expect:
+    components:
+      - {kind: function, name: badgeLabel, line: 1}
+      - {kind: function, name: Badge, parent: null, line: 4}
+    absent:
+      - {name: anonymous}
+      - {name: count}
+    edges:
+      - {from: {name: Badge}, to: {name: badgeLabel}}
+  current:
+    components:
+      - {kind: function, name: Badge, parent: null, line: 4}
+      - {kind: function, name: anonymous, parent: null, line: 4}
+    edges: []
+
+- id: typescript/tsx/jsx-event-handler
+  intent: A call in an inline JSX event handler is attributed to the enclosing component.
+  constructs: [arrow_function, function_declaration, DIM-CALL-9]
+  status: known_gap
+  gap: The .tsx file is parsed with the plain TypeScript grammar, so the JSX is a syntax error and the call inside the onClick arrow has no edge.
+  files:
+    src/components/OrderForm.tsx: |
+      export function submitOrder(): void {}
+      export function OrderForm() {
+        return (
+          <form>
+            <button onClick={() => submitOrder()}>Submit</button>
+          </form>
+        );
+      }
+  expect:
+    components:
+      - {kind: function, name: submitOrder}
+      - {kind: function, name: OrderForm}
+    edges:
+      - {from: {name: OrderForm}, to: {name: submitOrder}}
+  current:
+    components:
+      - {kind: function, name: submitOrder}
+      - {kind: function, name: OrderForm}
+    edges: []
+
+- id: typescript/tsx/jsx-component-usage
+  intent: Rendering a component as a JSX element links the parent component to it.
+  constructs: [function_declaration, DIM-CALL-9]
+  status: known_gap
+  gap: The JSX element <Header /> produces no edge to the Header component (the .tsx file is parsed with the plain TypeScript grammar).
+  files:
+    src/components/Page.tsx: |
+      export function Header() {
+        return <h1>Orders</h1>;
+      }
+      export function Page() {
+        return (
+          <main>
+            <Header />
+          </main>
+        );
+      }
+  expect:
+    edges:
+      - {from: {name: Page}, to: {name: Header}}
+  current:
+    components:
+      - {kind: function, name: Header, line: 1}
+      - {kind: function, name: Page, line: 4}
+    edges: []
+
+- id: typescript/tsx/generic-arrow-in-tsx
+  intent: A generic arrow function in a .tsx file, written with a trailing comma, gives one function component, and a call to it from JSX resolves.
+  constructs: [arrow_function, type_parameters, DIM-K-1, DIM-CALL-9]
+  status: known_gap
+  gap: The arrow gives a second function named anonymous next to firstItem, and the call inside the JSX expression is lost to a syntax error because .tsx is parsed with the plain TypeScript grammar.
+  files:
+    src/hooks/first.tsx: |
+      export const firstItem = <T,>(items: T[]): T | undefined => {
+        return items[0];
+      };
+      export function FirstName({ names }: { names: string[] }) {
+        return <span>{firstItem(names)}</span>;
+      }
+  expect:
+    components:
+      - {kind: function, name: firstItem, parent: null, line: 1}
+      - {kind: function, name: FirstName, parent: null, line: 4}
+    absent:
+      - {name: anonymous}
+    edges:
+      - {from: {name: FirstName}, to: {name: firstItem}}
+  current:
+    components:
+      - {kind: function, name: firstItem, parent: null, line: 1}
+      - {kind: function, name: anonymous, parent: null, line: 1}
+    edges: []
+
+- id: typescript/tsx/component-with-hook
+  intent: Calls inside a useEffect callback are attributed to the enclosing component only.
+  constructs: [arrow_function, call_expression, DIM-CALL-9]
+  status: known_gap
+  gap: The edge from Clock is right, but the callback also becomes a parentless function named anonymous with its own copy of the edge.
+  files:
+    src/components/Clock.tsx: |
+      import { useEffect } from "react";
+      export function startTimer(): void {}
+      export function Clock() {
+        useEffect(() => {
+          startTimer();
+        }, []);
+        return <time>now</time>;
+      }
+  expect:
+    absent:
+      - {name: anonymous}
+    edges:
+      - {from: {name: Clock}, to: {name: startTimer}}
+  current:
+    components:
+      - {kind: function, name: anonymous, parent: null, line: 4}
+    edges:
+      - {from: {name: Clock}, to: {name: startTimer}}
+      - {from: {name: anonymous}, to: {name: startTimer}}

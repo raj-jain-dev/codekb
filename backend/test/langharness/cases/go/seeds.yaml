@@ -1,0 +1,173 @@
+- id: go/seeds/two-functions-on-one-line
+  intent: Calls are attributed to the function whose body contains them, even when two functions share a line.
+  constructs: [function_declaration, call_expression, DIM-CALL-9]
+  status: known_gap
+  gap: "Calls are attributed by line, so two functions on one line each get both functions' calls."
+  files:
+    compact/compact.go: |
+      package compact
+
+      func read() int { return 1 }
+      func write() int { return 2 }
+
+      func Copy() int { return read() }; func Sync() int { return write() }
+  expect:
+    edges:
+      - {from: {name: Copy}, to: {name: read}}
+      - {from: {name: Sync}, to: {name: write}}
+    no_edges:
+      - {from: {name: Copy}, to: {name: write}}
+      - {from: {name: Sync}, to: {name: read}}
+  current:
+    components:
+      - {kind: function, name: read, parent: null, line: 3}
+      - {kind: function, name: write, parent: null, line: 4}
+      - {kind: function, name: Copy, parent: null, line: 6}
+      - {kind: function, name: Sync, parent: null, line: 6}
+    edges:
+      - {from: {name: Copy}, to: {name: read}}
+      - {from: {name: Copy}, to: {name: write}}
+      - {from: {name: Sync}, to: {name: read}}
+      - {from: {name: Sync}, to: {name: write}}
+
+- id: go/seeds/dot-import
+  intent: A bare call to a function brought in by a dot import reaches it.
+  constructs: [import_spec, dot, DIM-CALL-5]
+  status: pass
+  metamorphic_gaps:
+    MR-4: Adding copies of the files in another directory retargets or drops calls; resolution ignores scope and imports.
+  files:
+    go.mod: |
+      module example.com/shop
+    util/clamp.go: |
+      package util
+
+      func Clamp(n int) int {
+      	if n < 0 {
+      		return 0
+      	}
+      	return n
+      }
+    pricing/price.go: |
+      package pricing
+
+      import . "example.com/shop/util"
+
+      func Price(n int) int {
+      	return Clamp(n)
+      }
+  expect:
+    edges:
+      - {from: {name: Price}, to: {name: Clamp}}
+
+- id: go/seeds/method-expression
+  intent: A method expression (*Repo).Load reaches Repo.Load, not Cache.Load.
+  constructs: [parenthesized_type, selector_expression, DIM-CALL-4]
+  status: known_gap
+  gap: "A method expression (*Repo).Load(r) produces no edge."
+  files:
+    store/expr.go: |
+      package store
+
+      type Repo struct{}
+      type Cache struct{}
+
+      func (r *Repo) Load() string { return "repo" }
+      func (c *Cache) Load() string { return "cache" }
+
+      func ViaExpression(r *Repo) string {
+      	return (*Repo).Load(r)
+      }
+  expect:
+    edges:
+      - {from: {name: ViaExpression}, to: {name: Load, line: 6}}
+    no_edges:
+      - {from: {name: ViaExpression}, to: {name: Load, line: 7}}
+  current:
+    components:
+      - {kind: constant, name: Repo, parent: null, line: 3}
+      - {kind: constant, name: Cache, parent: null, line: 4}
+      - {kind: method, name: Load, parent: null, line: 6}
+      - {kind: method, name: Load, parent: null, line: 7}
+      - {kind: function, name: ViaExpression, parent: null, line: 9}
+
+- id: go/seeds/select-and-channel-calls
+  intent: Calls inside select cases and a send statement belong to the enclosing function.
+  constructs: [select_statement, communication_case, send_statement, receive_statement, DIM-CALL-9]
+  status: pass
+  files:
+    pump/pump.go: |
+      package pump
+
+      func produce() int { return 1 }
+      func onTimeout() {}
+
+      func Pump(out chan int, done chan bool) {
+      	select {
+      	case out <- produce():
+      	case <-done:
+      		onTimeout()
+      	}
+      }
+  expect:
+    edges:
+      - {from: {name: Pump}, to: {name: produce}}
+      - {from: {name: Pump}, to: {name: onTimeout}}
+
+- id: go/seeds/const-and-function-e2e
+  intent: A package constant and functions are extracted, and the bare call between functions is an edge.
+  constructs: [const_declaration, function_declaration, DIM-K-1, DIM-CALL-1]
+  status: pass
+  e2e: true
+  files:
+    goretry/retry.go: |
+      package goretry
+
+      const goMaxRetries = 3
+
+      func goBackoffStep() int {
+      	return 2
+      }
+
+      func GoRetryBudget() int {
+      	return goMaxRetries * goBackoffStep()
+      }
+  expect:
+    components:
+      - {kind: constant, name: goMaxRetries, line: 3}
+      - {kind: function, name: goBackoffStep, line: 5}
+      - {kind: function, name: GoRetryBudget, line: 9}
+    edges:
+      - {from: {name: GoRetryBudget}, to: {name: goBackoffStep}}
+
+- id: go/seeds/type-switch-and-assertion
+  intent: Variables bound by a type switch or type assertion are locals, and calls in its cases belong to the function.
+  constructs: [type_switch_statement, type_case, type_assertion_expression, DIM-K-4, DIM-CALL-9]
+  status: pass
+  files:
+    kinds/describe.go: |
+      package kinds
+
+      func describeInt() string { return "int" }
+      func describeOther() string { return "other" }
+
+      func Describe(v interface{}) string {
+      	if s, ok := v.(string); ok {
+      		return s
+      	}
+      	switch t := v.(type) {
+      	case int:
+      		_ = t
+      		return describeInt()
+      	default:
+      		return describeOther()
+      	}
+      }
+  expect:
+    edges:
+      - {from: {name: Describe}, to: {name: describeInt}}
+      - {from: {name: Describe}, to: {name: describeOther}}
+    absent:
+      - {name: s}
+      - {name: ok}
+      - {name: t}

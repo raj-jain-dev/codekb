@@ -1,0 +1,122 @@
+- id: python/seeds/computed-call
+  intent: A call through a subscript (table[key]()) resolves to nothing, even when a repo function shares the key's name.
+  constructs: [call, subscript, DIM-CALL-12]
+  status: pass
+  files:
+    dispatch/router.py: |
+      def action():
+          return 1
+
+
+      def dispatch(table, action_name):
+          return table[action_name]()
+
+
+      def dispatch_by_key(handlers, action):
+          return handlers[action]()
+  expect:
+    components:
+      - {kind: function, name: action}
+      - {kind: function, name: dispatch}
+      - {kind: function, name: dispatch_by_key}
+    no_edges:
+      - {from: {name: dispatch}, to: {name: action}}
+      - {from: {name: dispatch_by_key}, to: {name: action}}
+- id: python/seeds/call-lambda-by-name
+  intent: Calling a module-level name bound to a lambda reaches that function.
+  constructs: [lambda, assignment, call, DIM-CALL-9]
+  status: pass
+  files:
+    events/handlers.py: |
+      to_upper = lambda text: text.upper()
+
+
+      def shout(text):
+          return to_upper(text)
+  expect:
+    components:
+      - {kind: function, name: to_upper}
+      - {kind: function, name: shout}
+    edges:
+      - {from: {name: shout}, to: {name: to_upper}}
+- id: python/seeds/async-await-call
+  intent: An awaited call to an async function in the same module reaches it.
+  constructs: [function_definition, await, call, DIM-K-1, DIM-CALL-1]
+  status: pass
+  e2e: true
+  files:
+    net/py_fetch.py: |
+      async def py_fetch_page(url):
+          return url
+
+
+      async def py_crawl_site(url):
+          return await py_fetch_page(url)
+  expect:
+    components:
+      - {kind: function, name: py_fetch_page}
+      - {kind: function, name: py_crawl_site}
+    edges:
+      - {from: {name: py_crawl_site}, to: {name: py_fetch_page}}
+- id: python/seeds/dataclass-fields
+  intent: Annotated class-level fields of a dataclass are variables of the class.
+  constructs: [decorated_definition, class_definition, assignment, DIM-K-2]
+  status: pass
+  files:
+    geometry/point.py: |
+      from dataclasses import dataclass
+
+
+      @dataclass
+      class Point:
+          x: int
+          y: int = 0
+
+          def norm(self):
+              return self.x + self.y
+  expect:
+    components:
+      - {kind: class, name: Point}
+      - {kind: variable, name: x, parent: Point}
+      - {kind: variable, name: y, parent: Point}
+      - {kind: method, name: norm, parent: Point}
+- id: python/seeds/global-statement
+  intent: A module-level variable rebound through a global statement inside a function stays one module-level variable.
+  constructs: [global_statement, assignment, DIM-K-4]
+  status: known_gap
+  gap: An assignment to a global inside a function becomes a variable component of the function.
+  files:
+    state/counter.py: |
+      counter = 0
+
+
+      def bump():
+          global counter
+          counter = counter + 1
+          return counter
+  expect:
+    components:
+      - {kind: variable, name: counter, parent: null}
+      - {kind: function, name: bump}
+    absent:
+      - {name: counter, parent: bump}
+  current:
+    components:
+      - {kind: variable, name: counter, parent: null}
+      - {kind: variable, name: counter, parent: bump, line: 6}
+- id: python/seeds/main-guard
+  intent: Calls under an if __name__ == "__main__" guard add no components and attach to no function.
+  constructs: [if_statement, call, DIM-K-3]
+  status: pass
+  files:
+    cli/tool.py: |
+      def cli_entry():
+          return 0
+
+
+      if __name__ == "__main__":
+          exit_code = cli_entry()
+  expect:
+    components:
+      - {kind: function, name: cli_entry}
+      - {kind: variable, name: exit_code}

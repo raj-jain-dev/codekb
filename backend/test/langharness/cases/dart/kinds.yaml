@@ -1,0 +1,151 @@
+- id: dart/kinds/top-level-forms
+  intent: Each top-level declaration form gets the kind CodeKB's Dart model gives it; typedefs, mixins, extension types and interface classes are class components.
+  constructs: [DIM-K-1, DIM-K-5, type_alias, mixin_declaration, extension_type_declaration, static_final_declaration]
+  status: pass
+  files:
+    lib/kinds.dart: |
+      const int maxItems = 10;
+      var counter = 0;
+      typedef Callback = void Function(int);
+      mixin Tracked {}
+      extension type Meters(int value) {}
+      abstract interface class Store {
+        void put(int value);
+      }
+      String greet() => 'hi';
+  expect:
+    components:
+      - {kind: constant, name: maxItems, parent: null}
+      - {kind: variable, name: counter, parent: null}
+      - {kind: class, name: Callback}
+      - {kind: class, name: Tracked}
+      - {kind: class, name: Meters}
+      - {kind: class, name: Store}
+      - {kind: method, name: put, parent: Store, attrs: {is_abstract: true}}
+      - {kind: function, name: greet, parent: null}
+    absent:
+      - {name: value}
+
+- id: dart/kinds/class-members
+  intent: Constructors, accessors, static and instance methods nested in a class get their kinds and attributes; fields are not components.
+  constructs: [DIM-K-2, DIM-K-5, constructor_signature, factory_constructor_signature, getter_signature, setter_signature]
+  status: pass
+  files:
+    lib/shelf.dart: |
+      class Shelf {
+        static const int width = 3;
+        int count = 0;
+        Shelf();
+        Shelf.empty();
+        factory Shelf.of(int n) => Shelf();
+        int get total => count;
+        set total(int value) => count = value;
+        static Shelf wide() => Shelf();
+        void fill(int amount) {}
+      }
+  expect:
+    components:
+      - {kind: class, name: Shelf, line: 1, end_line: 11}
+      - {kind: constructor, name: new, parent: Shelf, line: 4}
+      - {kind: constructor, name: empty, parent: Shelf, line: 5}
+      - {kind: constructor, name: of, parent: Shelf, line: 6}
+      - {kind: method, name: total, parent: Shelf, line: 7, attrs: {accessor_kind: get}}
+      - {kind: method, name: total, parent: Shelf, line: 8, attrs: {accessor_kind: set}}
+      - {kind: method, name: wide, parent: Shelf, attrs: {is_static: true}}
+      - {kind: method, name: fill, parent: Shelf, attrs: {is_static: false, parameters: [amount]}}
+    absent:
+      - {name: width}
+      - {name: count}
+    edges:
+      - {from: {name: wide}, to: {name: new}}
+    open_callers:
+      - {name: of}
+
+- id: dart/kinds/locals-not-components
+  intent: Locals, parameters, destructured bindings, loop variables and catch parameters are not components.
+  constructs: [DIM-K-4, local_variable_declaration, pattern_variable_declaration, formal_parameter, catch_parameters]
+  status: pass
+  files:
+    lib/totals.dart: |
+      int sum(List<int> items, {int start = 0}) {
+        var total = start;
+        final (low, high) = (1, 2);
+        for (final item in items) {
+          total += item;
+        }
+        try {
+          total += low + high;
+        } catch (error) {
+          total = 0;
+        }
+        return total;
+      }
+  expect:
+    components:
+      - {kind: function, name: sum, parent: null, attrs: {parameters: [items, start]}}
+    absent:
+      - {name: items}
+      - {name: start}
+      - {name: total}
+      - {name: low}
+      - {name: high}
+      - {name: item}
+      - {name: error}
+
+- id: dart/kinds/enum-members
+  intent: An enhanced enum's values are constants under the enum, and its getter and methods are members; a call between members resolves.
+  constructs: [DIM-K-2, DIM-K-5, enum_declaration, enum_constant, enum_body]
+  status: pass
+  files:
+    lib/status.dart: |
+      enum Status {
+        active,
+        closed;
+
+        bool get isOpen => this == Status.active;
+        String describe() => isOpen ? 'open' : label();
+        String label() => name;
+      }
+  expect:
+    components:
+      - {kind: enum, name: Status, line: 1, end_line: 8}
+      - {kind: constant, name: active, parent: Status, line: 2}
+      - {kind: constant, name: closed, parent: Status, line: 3}
+      - {kind: method, name: isOpen, parent: Status, attrs: {accessor_kind: get}}
+      - {kind: method, name: describe, parent: Status}
+      - {kind: method, name: label, parent: Status}
+    edges:
+      - {from: {name: describe}, to: {name: label}}
+    open_callers:
+      - {name: describe}
+
+- id: dart/kinds/names-from-name-field
+  intent: Methods returning a class type, a generic type or a nullable type are named after their own identifier, not the type.
+  constructs: [DIM-K-6, method_signature, type_identifier]
+  status: pass
+  metamorphic_gaps:
+    MR-4: With a copy of the file under aaa_shadow/, the construction Order() resolves to the copy's Order class.
+  files:
+    lib/orders.dart: |
+      class Order {}
+
+      class OrderRepo {
+        Order find(int id) => Order();
+        Future<List<Order>> loadAll() async => [];
+        Order? maybe(int id) => null;
+        Map<String, Order> byKey() => {};
+      }
+  expect:
+    components:
+      - {kind: class, name: Order, count: 1}
+      - {kind: method, name: find, parent: OrderRepo}
+      - {kind: method, name: loadAll, parent: OrderRepo}
+      - {kind: method, name: maybe, parent: OrderRepo}
+      - {kind: method, name: byKey, parent: OrderRepo}
+    absent:
+      - {name: Future}
+      - {name: List}
+      - {name: Map}
+      - {name: Order, parent: OrderRepo}
+    edges:
+      - {from: {name: find}, to: {kind: class, name: Order}}

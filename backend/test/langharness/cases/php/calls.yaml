@@ -1,0 +1,518 @@
+- id: php/calls/bare-function-same-and-other-file
+  intent: Bare calls to namespace functions link within one file and from a class in another file.
+  constructs: [function_call_expression, function_definition, DIM-CALL-1]
+  status: pass
+  e2e: true
+  files:
+    src/phpfunctions.php: |
+      <?php
+      namespace PhpApp\Cart;
+      function php_cart_tax($phpValue) { return $phpValue; }
+      function php_cart_total($phpValue) { return php_cart_tax($phpValue) + 1; }
+    src/PhpCart.php: |
+      <?php
+      namespace PhpApp\Cart;
+      class PhpCart
+      {
+          public function phpCartSum($phpValue) { return php_cart_total($phpValue); }
+      }
+  expect:
+    components:
+      - {kind: function, name: php_cart_tax, parent: Cart}
+      - {kind: function, name: php_cart_total, parent: Cart}
+      - {kind: method, name: phpCartSum, parent: PhpCart}
+    edges:
+      - {from: {name: php_cart_total}, to: {name: php_cart_tax}}
+      - {from: {name: phpCartSum}, to: {name: php_cart_total}}
+  metamorphic_gaps:
+    MR-4: Resolution ignores namespaces, so the bare calls are relinked to the shadow namespace's functions.
+
+- id: php/calls/qualified-and-imported-function
+  intent: A function in another namespace is reached by a fully qualified call and by an unqualified call after use function.
+  constructs: [qualified_name, namespace_use_declaration, function_call_expression, DIM-CALL-4, DIM-CALL-5]
+  status: pass
+  files:
+    src/Util/strings.php: |
+      <?php
+      namespace App\Util;
+      function slugify($s) { return $s; }
+    src/Page.php: |
+      <?php
+      namespace App\Web;
+      use function App\Util\slugify;
+      class Page
+      {
+          public function title($t) { return slugify($t); }
+          public function full($t) { return \App\Util\slugify($t); }
+      }
+  expect:
+    edges:
+      - {from: {name: title}, to: {name: slugify}}
+      - {from: {name: full}, to: {name: slugify}}
+  metamorphic_gaps:
+    MR-4: Resolution ignores namespaces, so both the qualified and the imported call are relinked to the shadow namespace's slugify.
+
+- id: php/calls/this-call
+  intent: $this->save() links to the enclosing class's save, not to a same-named method in another class.
+  constructs: [member_call_expression, DIM-CALL-2]
+  status: known_gap
+  gap: $this->save() resolves through one global key, so OrderStore's call is linked to UserStore::save.
+  files:
+    src/Stores.php: |
+      <?php
+      namespace App\Stores;
+      class OrderStore
+      {
+          public function save() {}
+          public function commit() { $this->save(); }
+      }
+      class UserStore
+      {
+          public function save() {}
+          public function commit() { $this->save(); }
+      }
+  expect:
+    edges:
+      - {from: {name: commit, parent: OrderStore}, to: {name: save, parent: OrderStore}}
+      - {from: {name: commit, parent: UserStore}, to: {name: save, parent: UserStore}}
+    no_edges:
+      - {from: {name: commit, parent: OrderStore}, to: {name: save, parent: UserStore}}
+  current:
+    edges:
+      - {from: {name: commit, parent: OrderStore}, to: {name: save, parent: UserStore}}
+      - {from: {name: commit, parent: UserStore}, to: {name: save, parent: UserStore}}
+
+- id: php/calls/self-and-static-call
+  intent: self::create() and static::create() link to the enclosing class's create, not another class's create.
+  constructs: [scoped_call_expression, relative_scope, DIM-CALL-2]
+  status: known_gap
+  gap: The self and static scopes resolve through one global key, so both calls are linked to UserFactory::create.
+  files:
+    src/Factories.php: |
+      <?php
+      namespace App\Factories;
+      class OrderFactory
+      {
+          public static function create() { return 0; }
+          public static function make() { return self::create(); }
+          public static function build() { return static::create(); }
+      }
+      class UserFactory
+      {
+          public static function create() { return 1; }
+      }
+  expect:
+    edges:
+      - {from: {name: make}, to: {name: create, parent: OrderFactory}}
+      - {from: {name: build}, to: {name: create, parent: OrderFactory}}
+    no_edges:
+      - {from: {name: make}, to: {name: create, parent: UserFactory}}
+      - {from: {name: build}, to: {name: create, parent: UserFactory}}
+  current:
+    edges:
+      - {from: {name: make}, to: {name: create, parent: UserFactory}}
+      - {from: {name: build}, to: {name: create, parent: UserFactory}}
+
+- id: php/calls/trait-method-via-this
+  intent: $this->log() in a class using a trait links to the trait's log, not to an unrelated class's log.
+  constructs: [use_declaration, trait_declaration, member_call_expression, DIM-CALL-2]
+  status: known_gap
+  gap: The call is linked to Audit::log, the last-registered log, instead of the trait's log.
+  files:
+    src/Logs.php: |
+      <?php
+      namespace App\Logs;
+      trait Loggable
+      {
+          public function log($m) {}
+      }
+      class Order
+      {
+          use Loggable;
+          public function place() { $this->log('placed'); }
+      }
+      class Audit
+      {
+          public function log($m) {}
+      }
+  expect:
+    edges:
+      - {from: {name: place}, to: {name: log, parent: Loggable}}
+    no_edges:
+      - {from: {name: place}, to: {name: log, parent: Audit}}
+  current:
+    edges:
+      - {from: {name: place}, to: {name: log, parent: Audit}}
+
+- id: php/calls/parent-method
+  intent: parent::save() links to the base class's save, not to the override.
+  constructs: [scoped_call_expression, relative_scope, base_clause, DIM-CALL-3]
+  status: pass
+  files:
+    src/Repos.php: |
+      <?php
+      namespace App\Data;
+      class BaseRepo
+      {
+          public function save() {}
+      }
+      class UserRepo extends BaseRepo
+      {
+          public function save() { parent::save(); }
+      }
+  expect:
+    edges:
+      - {from: {name: save, parent: UserRepo}, to: {name: save, parent: BaseRepo}}
+  metamorphic_gaps:
+    MR-4: Resolution ignores namespaces, so parent::save() is relinked to the shadow namespace's BaseRepo::save.
+
+- id: php/calls/parent-constructor
+  intent: parent::__construct() inside a constructor links to the base class's constructor.
+  constructs: [scoped_call_expression, relative_scope, DIM-CALL-3, DIM-CALL-8]
+  status: known_gap
+  gap: Calls inside constructors are not analyzed, so parent::__construct() produces no edge.
+  files:
+    src/Repos.php: |
+      <?php
+      namespace App\Data;
+      class BaseRepo
+      {
+          public function __construct() {}
+      }
+      class UserRepo extends BaseRepo
+      {
+          public function __construct() { parent::__construct(); }
+      }
+  expect:
+    edges:
+      - {from: {name: __construct, parent: UserRepo}, to: {name: __construct, parent: BaseRepo}}
+  current:
+    components:
+      - {kind: constructor, name: __construct, parent: UserRepo}
+      - {kind: constructor, name: __construct, parent: BaseRepo}
+    edges: []
+
+- id: php/calls/static-class-call
+  intent: Clock::now() links to Clock::now, not to a same-named static method of the calling class.
+  constructs: [scoped_call_expression, DIM-CALL-4]
+  status: pass
+  e2e: true
+  files:
+    src/PhpClock.php: |
+      <?php
+      namespace PhpApp\Time;
+      class PhpClock
+      {
+          public static function phpClockNow() { return 0; }
+      }
+      class PhpTimer
+      {
+          public static function phpClockNow() { return 1; }
+          public function phpTimerStart() { return PhpClock::phpClockNow(); }
+      }
+  expect:
+    components:
+      - {kind: method, name: phpClockNow, parent: PhpClock, attrs: {is_static: true}}
+      - {kind: method, name: phpClockNow, parent: PhpTimer, attrs: {is_static: true}}
+    edges:
+      - {from: {name: phpTimerStart}, to: {name: phpClockNow, parent: PhpClock}}
+    no_edges:
+      - {from: {name: phpTimerStart}, to: {name: phpClockNow, parent: PhpTimer}}
+
+- id: php/calls/fully-qualified-static
+  intent: A fully qualified static call \App\Models\User::find() links to that class's find.
+  constructs: [scoped_call_expression, qualified_name, DIM-CALL-4]
+  status: pass
+  files:
+    src/Models/User.php: |
+      <?php
+      namespace App\Models;
+      class User
+      {
+          public static function find($id) { return null; }
+      }
+    src/Controller.php: |
+      <?php
+      namespace App\Http;
+      class Controller
+      {
+          public function show($id) { return \App\Models\User::find($id); }
+      }
+  expect:
+    edges:
+      - {from: {name: show}, to: {name: find}}
+
+- id: php/calls/use-import
+  intent: After use App\Models\User, User::find() links to App\Models\User, not to a same-named class in another namespace.
+  constructs: [namespace_use_declaration, scoped_call_expression, DIM-CALL-5]
+  status: known_gap
+  gap: use imports are not read; User::find() is linked to the last-registered User, here App\Legacy\User.
+  files:
+    src/Models/User.php: |
+      <?php
+      namespace App\Models {
+          class User
+          {
+              public static function find($id) { return null; }
+          }
+      }
+      namespace App\Legacy {
+          class User
+          {
+              public static function find($id) { return null; }
+          }
+      }
+    src/Controller.php: |
+      <?php
+      namespace App\Http;
+      use App\Models\User;
+      class Controller
+      {
+          public function show($id) { return User::find($id); }
+      }
+  expect:
+    edges:
+      - {from: {name: show}, to: {name: find, line: 5}}
+    no_edges:
+      - {from: {name: show}, to: {name: find, line: 11}}
+  current:
+    edges:
+      - {from: {name: show}, to: {name: find, line: 11}}
+
+- id: php/calls/use-alias
+  intent: After use App\Models\User as Account, Account::find() links to User::find.
+  constructs: [namespace_use_declaration, namespace_use_clause, scoped_call_expression, DIM-CALL-5]
+  status: known_gap
+  gap: use ... as aliases are not read; Account::find() produces no edge.
+  files:
+    src/Models/User.php: |
+      <?php
+      namespace App\Models;
+      class User
+      {
+          public static function find($id) { return null; }
+      }
+    src/Controller.php: |
+      <?php
+      namespace App\Http;
+      use App\Models\User as Account;
+      class Controller
+      {
+          public function show($id) { return Account::find($id); }
+      }
+  expect:
+    edges:
+      - {from: {name: show}, to: {name: find}}
+  current:
+    edges: []
+
+- id: php/calls/grouped-use
+  intent: After a grouped use App\Models\{Order, Invoice}, Order::find() links to App\Models\Order.
+  constructs: [namespace_use_declaration, namespace_use_group, scoped_call_expression, DIM-CALL-5]
+  status: known_gap
+  gap: Grouped use is not read; Order::find() is linked to the last-registered Order, here App\Archive\Order.
+  files:
+    src/Models/Order.php: |
+      <?php
+      namespace App\Models {
+          class Order
+          {
+              public static function find($id) { return null; }
+          }
+      }
+      namespace App\Archive {
+          class Order
+          {
+              public static function find($id) { return null; }
+          }
+      }
+    src/Controller.php: |
+      <?php
+      namespace App\Http;
+      use App\Models\{Order, Invoice};
+      class Controller
+      {
+          public function show($id) { return Order::find($id); }
+      }
+  expect:
+    edges:
+      - {from: {name: show}, to: {name: find, line: 5}}
+    no_edges:
+      - {from: {name: show}, to: {name: find, line: 11}}
+  current:
+    edges:
+      - {from: {name: show}, to: {name: find, line: 11}}
+
+- id: php/calls/typed-parameter
+  intent: A call on a parameter typed with a repository class links to that class's method.
+  constructs: [simple_parameter, member_call_expression, DIM-CALL-6]
+  status: pass
+  files:
+    src/Finder.php: |
+      <?php
+      namespace App\Data;
+      class Repo
+      {
+          public function find() { return $this; }
+      }
+      class Finder
+      {
+          public function look(Repo $repo) { return $repo->find(); }
+      }
+  expect:
+    edges:
+      - {from: {name: look}, to: {name: find}}
+
+- id: php/calls/promoted-property-call
+  intent: $this->repo->find() on a constructor-promoted property typed Repo links to Repo::find.
+  constructs: [property_promotion_parameter, member_call_expression, DIM-CALL-6]
+  status: known_gap
+  gap: Promoted constructor properties are not typed fields to the resolver; $this->repo->find() produces no edge.
+  files:
+    src/Services.php: |
+      <?php
+      namespace App\Services;
+      class Repo
+      {
+          public function find($id) { return null; }
+      }
+      class UserService
+      {
+          public function __construct(private Repo $repo) {}
+          public function load($id) { return $this->repo->find($id); }
+      }
+  expect:
+    edges:
+      - {from: {name: load}, to: {name: find}}
+  current:
+    edges: []
+
+- id: php/calls/nullsafe-call
+  intent: A nullsafe call $repo?->find() on a parameter typed ?Repo links to Repo::find.
+  constructs: [nullsafe_member_call_expression, optional_type, DIM-CALL-6]
+  status: known_gap
+  gap: Nullsafe calls ($a?->b()) produce no edge.
+  files:
+    src/Finder.php: |
+      <?php
+      namespace App\Data;
+      class Repo
+      {
+          public function find() { return $this; }
+      }
+      class Finder
+      {
+          public function look(?Repo $repo) { return $repo?->find(); }
+      }
+  expect:
+    edges:
+      - {from: {name: look}, to: {name: find}}
+  current:
+    edges: []
+
+- id: php/calls/object-creation
+  intent: new Widget() links to the Widget class.
+  constructs: [object_creation_expression, DIM-CALL-7]
+  status: pass
+  files:
+    src/Factory.php: |
+      <?php
+      namespace App\Ui;
+      class Widget
+      {
+          public function __construct() {}
+      }
+      class Factory
+      {
+          public function make() { return new Widget(); }
+      }
+  expect:
+    edges:
+      - {from: {name: make}, to: {kind: class, name: Widget}}
+  metamorphic_gaps:
+    MR-4: Resolution ignores namespaces, so new Widget() is relinked to the shadow namespace's Widget.
+
+- id: php/calls/constructor-body
+  intent: A call inside __construct links from the constructor.
+  constructs: [method_declaration, member_call_expression, DIM-CALL-8]
+  status: known_gap
+  gap: Calls inside constructors are not analyzed.
+  files:
+    src/Mailer.php: |
+      <?php
+      namespace App\Mail;
+      class Mailer
+      {
+          public function __construct() { $this->connect(); }
+          public function connect() {}
+      }
+  expect:
+    components:
+      - {kind: constructor, name: __construct, parent: Mailer}
+    edges:
+      - {from: {name: __construct}, to: {name: connect}}
+  current:
+    components:
+      - {kind: constructor, name: __construct, parent: Mailer}
+    edges: []
+
+- id: php/calls/string-interpolation
+  intent: A method call inside an interpolated string links from the enclosing method.
+  constructs: [encapsed_string, member_call_expression]
+  status: pass
+  files:
+    src/Fmt.php: |
+      <?php
+      namespace App\Text;
+      class Fmt
+      {
+          public function name() { return 'a'; }
+          public function show() { return "name={$this->name()}"; }
+      }
+  expect:
+    edges:
+      - {from: {name: show}, to: {name: name}}
+
+- id: php/calls/builtin-same-name
+  intent: A bare call to the built-in trim() does not link to a method named trim, since PHP bare calls only reach functions.
+  constructs: [function_call_expression, DIM-CALL-13]
+  status: known_gap
+  gap: The bare call trim($s) is linked to the method Text::trim.
+  files:
+    src/Text.php: |
+      <?php
+      namespace App\Text;
+      class Text
+      {
+          public function trim($s) { return $s; }
+          public function clean($s) { return trim($s); }
+          public function count($s) { return strlen($s); }
+      }
+  expect:
+    components:
+      - {kind: method, name: trim, parent: Text}
+    no_edges:
+      - {from: {name: clean}, to: {name: trim}}
+  current:
+    edges:
+      - {from: {name: clean}, to: {name: trim}}
+  metamorphic_gaps:
+    MR-4: The wrong edge also ignores namespaces and moves to the shadow namespace's Text::trim.
+
+- id: php/calls/recursion
+  intent: Mutual recursion links both ways; a direct self-call adds no self-edge, as CodeKB excludes self-calls.
+  constructs: [function_call_expression, DIM-CALL-15]
+  status: pass
+  files:
+    src/tree.php: |
+      <?php
+      namespace App\Tree;
+      function depth($n) { return $n == 0 ? 0 : depth($n - 1); }
+      function is_even($n) { return $n == 0 || is_odd($n - 1); }
+      function is_odd($n) { return $n != 0 && is_even($n - 1); }
+  expect:
+    edges:
+      - {from: {name: is_even}, to: {name: is_odd}}
+      - {from: {name: is_odd}, to: {name: is_even}}
+  metamorphic_gaps:
+    MR-4: Resolution ignores namespaces, so the mutual calls and the self-call are relinked to the shadow namespace's functions.

@@ -19,7 +19,7 @@
 #
 # Fast no-cost subset (read-only, makes no writes); phases, in order:
 #   readonly, negative, headers, git-space, git-credentials, queries, authz,
-#   upload, hyperspaces, mcp, refresh, agent, overview, hyperspace-overview
+#   upload, parsing, hyperspaces, mcp, refresh, agent, overview, hyperspace-overview
 #   python3 codekb_regression.py --base-url http://localhost:8000 --phase readonly,negative,headers
 #
 # Reuse an already-analyzed space to iterate quickly on one phase (never deleted)
@@ -126,6 +126,11 @@ DEFAULT_GIT_URL = "https://github.com/aws-samples/csr-signing-using-kms.git"
 # Default semantic-search query, phrased for DEFAULT_GIT_URL's domain. Override
 # with --search-query when pointing --git-url at a different repository.
 DEFAULT_SEARCH_QUERY = "sign a certificate signing request with a KMS asymmetric key"
+
+# Construct cases exported by the backend language-parsing harness
+# (backend/test/langharness). Regenerate with
+# `python -m test.langharness.harness --export-e2e ../tests/e2e/parsing_cases.json` from backend/.
+PARSING_CASES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parsing_cases.json")
 
 # A space ID that must never exist, for negative-path checks.
 MISSING_SPACE_ID = "codekb-regression-no-such-space-0000"
@@ -623,6 +628,7 @@ class Context:
     # Resources created by this run
     git_space_id: str | None = None
     upload_space_id: str | None = None
+    parsing_space_id: str | None = None
     hyperspace_id: str | None = None
     authz_space_id: str | None = None
     created_git_space: bool = False
@@ -2296,6 +2302,236 @@ def phase_upload_space(ctx: Context) -> None:
         c.note(f"{len(hits)} hit(s) across 2 spaces")
 
 
+# ── Phase 4b: language parsing cases ─────────────────────────────────────────
+
+
+def load_parsing_cases() -> list[dict]:
+    with open(PARSING_CASES_PATH, encoding="utf-8") as handle:
+        return json.load(handle)["cases"]
+
+
+def build_parsing_zip(cases: list[dict]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        for case in cases:
+            for path, text in case["files"].items():
+                zf.writestr(f"{case['root']}/{path}", text)
+    return buffer.getvalue()
+
+
+def component_simple_name(component: dict) -> str:
+    """Mirror of Component.get_simple_name over the REST payload."""
+    component_id = component["id"]
+    name = component.get("name")
+    language = component.get("language")
+    if name and name != component_id and language != "dart":
+        return name
+    segments = component_id.split(".")
+    if language != "dart" or len(segments) < 2:
+        return segments[-1]
+    if (component.get("attributes") or {}).get("accessor_kind") is not None:
+        return segments[-2]
+    if segments[-1] not in ("get", "set"):
+        return segments[-1]
+    parent = component.get("parent_component")
+    if parent and component_id.startswith(f"{parent}."):
+        return segments[-2] if "." in component_id[len(parent) + 1 :] else segments[-1]
+    return segments[-1]
+
+
+def _case_members(components: list[dict], root: str) -> list[dict]:
+    """Components from one case's directory, with their path relative to it."""
+    slug = root.rsplit("/", 1)[-1]
+    members = []
+    for component in components:
+        path = "/" + str(component.get("file_path", "")).replace("\\", "/")
+        marker = f"/{slug}/"
+        if marker in path:
+            members.append({**component, "_relative_file": path.split(marker, 1)[1]})
+    return members
+
+
+def _parent_name(component: dict, by_id: dict[str, dict]) -> str | None:
+    parent_id = component.get("parent_component")
+    if parent_id is None:
+        return None
+    parent = by_id.get(parent_id)
+    if parent is not None:
+        return component_simple_name(parent)
+    return parent_id.split("::")[-1].split(".")[-1]
+
+
+def _matches(component: dict, locator: dict, by_id: dict[str, dict]) -> bool:
+    checks = {
+        "kind": lambda: component.get("type"),
+        "name": lambda: component_simple_name(component),
+        "parent": lambda: _parent_name(component, by_id),
+        "file": lambda: component["_relative_file"],
+        "line": lambda: component.get("line_number"),
+        "end_line": lambda: component.get("end_line_number"),
+        "language": lambda: component.get("language"),
+    }
+    return all(checks[key]() == (str(value) if key == "name" else value) for key, value in locator.items() if key in checks)
+
+
+def _attribute_problems(component: dict, attrs: dict) -> list[str]:
+    attributes = component.get("attributes") or {}
+    readers = {
+        "visibility": lambda: attributes.get("visibility"),
+        "is_static": lambda: attributes.get("is_static"),
+        "is_abstract": lambda: attributes.get("is_abstract"),
+        "is_final": lambda: attributes.get("is_final"),
+        "accessor_kind": lambda: attributes.get("accessor_kind"),
+        "return_type": lambda: attributes.get("return_type"),
+        "decorators": lambda: list(attributes.get("decorators") or []),
+        "parameters": lambda: [parameter.get("name") for parameter in attributes.get("parameters") or []],
+    }
+    problems = []
+    for key, expected in attrs.items():
+        actual = readers[key]()
+        if actual != expected:
+            problems.append(f"{component['id']}: {key} is {actual!r}, expected {expected!r}")
+    return problems
+
+
+def _describe(locator: dict) -> str:
+    return ", ".join(f"{key}={value}" for key, value in locator.items() if key not in ("count", "attrs"))
+
+
+def parsing_case_problems(
+    ctx: Context, case: dict, components: list[dict], by_id: dict[str, dict], dependencies: dict[str, set[str]]
+) -> list[str]:
+    members = _case_members(components, case["root"])
+    if not members:
+        return ["no components from this case's directory"]
+
+    def find(locator: dict) -> list[dict]:
+        return [member for member in members if _matches(member, locator, by_id)]
+
+    def callees_of(component_id: str) -> set[str]:
+        if component_id not in dependencies:
+            quoted = urllib.parse.quote(component_id, safe="")
+            space_path = f"/api/spaces/{urllib.parse.quote(ctx.parsing_space_id or '')}"
+            resp = expect_status(ctx.client.get(f"{space_path}/components/{quoted}/deps", timeout=120), 200)
+            dependencies[component_id] = set(expect_dict(resp).get("direct_dependencies") or [])
+        return dependencies[component_id]
+
+    problems = []
+    for locator in case["components"]:
+        found = find(locator)
+        expected_count = locator.get("count", 1)
+        if len(found) != expected_count:
+            problems.append(f"expected {expected_count} x ({_describe(locator)}), found {len(found)}")
+            continue
+        for component in found:
+            problems += _attribute_problems(component, locator.get("attrs") or {})
+    for locator in case["absent"]:
+        if find(locator):
+            problems.append(f"expected no ({_describe(locator)})")
+    for edge in case["edges"]:
+        callers, callees = find(edge["from"]), find(edge["to"])
+        if len(callers) != 1 or len(callees) != 1:
+            problems.append(f"edge ({_describe(edge['from'])}) -> ({_describe(edge['to'])}) does not resolve to one caller and one callee")
+            continue
+        if callees[0]["id"] not in callees_of(callers[0]["id"]):
+            problems.append(f"missing edge {callers[0]['id']} -> {callees[0]['id']}")
+    for edge in case["no_edges"]:
+        for caller in find(edge["from"]):
+            for callee in find(edge["to"]):
+                if callee["id"] in callees_of(caller["id"]):
+                    problems.append(f"unexpected edge {caller['id']} -> {callee['id']}")
+    return problems
+
+
+def phase_parsing(ctx: Context) -> None:
+    c, client = ctx.console, ctx.client
+    c.heading("Language parsing cases")
+    check_names = (
+        "POST /api/spaces/upload-url for the parsing cases",
+        "PUT the parsing-case zip",
+        "POST /api/spaces/upload starts the parsing-case analysis",
+        "parsing-case space reaches READY",
+    )
+    try:
+        cases = load_parsing_cases()
+    except (OSError, ValueError, KeyError) as error:
+        for name in check_names:
+            ctx.skip(name, f"cannot read {PARSING_CASES_PATH}: {error}")
+        return
+    c.note(f"{len(cases)} case(s) from {os.path.basename(PARSING_CASES_PATH)}")
+
+    upload_url = None
+    with ctx.check(check_names[0]):
+        resp = expect_status(
+            client.post(
+                "/api/spaces/upload-url",
+                json_body={"space_name": "codekb-regression-parsing", "summarize": False},
+            ),
+            200,
+        )
+        payload = expect_dict(resp)
+        expect_keys(payload, "space_id", "upload_url")
+        ctx.parsing_space_id = payload["space_id"]
+        upload_url = payload["upload_url"]
+        c.note(f"space_id: {ctx.parsing_space_id}")
+    if not (ctx.parsing_space_id and upload_url):
+        for name in check_names[1:]:
+            ctx.skip(name, "no presigned upload URL")
+        return
+
+    with ctx.check(check_names[1]):
+        zip_bytes = build_parsing_zip(cases)
+        expect_status(raw_put(upload_url, zip_bytes, "application/zip"), 200)
+        c.note(f"uploaded {len(zip_bytes):,} bytes")
+
+    with ctx.check(check_names[2]):
+        resp = client.post(
+            "/api/spaces/upload",
+            json_body={
+                "space_id": ctx.parsing_space_id,
+                "space_name": "codekb-regression-parsing",
+                "summarize": False,
+            },
+            timeout=120,
+        )
+        expect_status(resp, 201)
+
+    ready = False
+    with ctx.check(check_names[3]):
+        status = poll_space_status(
+            ctx, ctx.parsing_space_id, timeout=ctx.args.analysis_timeout, label="parsing-case analysis"
+        )
+        if status.get("status") == "FAILED":
+            raise CheckError(f"analysis FAILED: {status.get('error') or 'no error reported'}")
+        expect(status.get("status") == "READY", f"expected READY, got {status.get('status')!r}")
+        ready = True
+        c.note(f"components={status.get('component_count')}")
+    if not ready:
+        return
+
+    space_path = f"/api/spaces/{urllib.parse.quote(ctx.parsing_space_id)}"
+    components: list[dict] = []
+    with ctx.check("GET components of the parsing-case space"):
+        components = expect_list(expect_status(client.get(f"{space_path}/components", timeout=180), 200))
+        expect(components, "no components parsed from the parsing cases")
+    by_id = {component["id"]: component for component in components}
+    dependencies: dict[str, set[str]] = {}
+    for case in cases:
+        with ctx.check(f"parsing case {case['id']}"):
+            problems = parsing_case_problems(ctx, case, components, by_id, dependencies)
+            expect(not problems, f"{case['intent']} " + "; ".join(problems[:5]))
+
+    with ctx.check("MCP show_dependencies reports the parsing-case edges"):
+        expected = [(caller, callee) for caller, callees in dependencies.items() for callee in callees]
+        if not expected:
+            raise Skipped("no parsing-case edges were resolved over REST")
+        mcp = McpClient(client)
+        for caller, callee in expected:
+            text = mcp.call_tool("show_dependencies", {"component": caller, "raw_output": True})
+            expect(callee in text, f"MCP show_dependencies for {caller} does not list {callee}")
+        c.note(f"{len(expected)} edge(s) confirmed over MCP")
+
+
 # ── Phase 5: hyperspaces ─────────────────────────────────────────────────────
 
 
@@ -3059,6 +3295,7 @@ def phase_teardown(ctx: Context) -> None:
         for label, sid in (
             ("git space", ctx.git_space_id if ctx.created_git_space else None),
             ("upload space", ctx.upload_space_id),
+            ("parsing space", ctx.parsing_space_id),
             ("authz probe space", ctx.authz_space_id),
             ("hyperspace", ctx.hyperspace_id),
         ):
@@ -3084,6 +3321,7 @@ def phase_teardown(ctx: Context) -> None:
     to_delete = [
         ("git space", ctx.git_space_id if ctx.created_git_space else None),
         ("upload space", ctx.upload_space_id),
+        ("parsing space", ctx.parsing_space_id),
         ("authz probe space", ctx.authz_space_id),
     ]
     for label, sid in to_delete:
@@ -3185,6 +3423,7 @@ PHASES: list[Phase] = [
     Phase("queries", lambda ctx: phase_space_queries(ctx), "space detail, components, flow, deps, search"),
     Phase("authz", lambda ctx: phase_authz(ctx), "git-permission space authorization deny/allow contract"),
     Phase("upload", lambda ctx: phase_upload_space(ctx), "presigned upload flow end to end"),
+    Phase("parsing", lambda ctx: phase_parsing(ctx), "language parsing cases from tests/e2e/parsing_cases.json"),
     Phase("hyperspaces", lambda ctx: phase_hyperspaces(ctx), "hyperspace CRUD"),
     Phase("mcp", lambda ctx: phase_mcp(ctx), "MCP transport and tools, incl. source reads"),
     Phase("refresh", lambda ctx: phase_refresh(ctx), "space refresh"),

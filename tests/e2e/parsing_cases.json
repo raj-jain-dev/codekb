@@ -1,0 +1,1778 @@
+{
+  "generated_by": "backend/test/langharness/harness.py --export-e2e",
+  "cases": [
+    {
+      "id": "c/calls/bare-same-file",
+      "root": "parsing-cases/c__calls__bare-same-file",
+      "language": "c",
+      "intent": "A bare call to a function defined earlier in the same file reaches it.",
+      "files": {
+        "shop/cc_cart.c": "int cc_line_price(int qty, int unit) {\n    return qty * unit;\n}\nint cc_cart_total(int qty, int unit) {\n    return cc_line_price(qty, unit) + 5;\n}\n"
+      },
+      "components": [
+        {
+          "kind": "function",
+          "name": "cc_line_price",
+          "line": 1,
+          "language": "c"
+        },
+        {
+          "kind": "function",
+          "name": "cc_cart_total",
+          "line": 4,
+          "language": "c"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "cc_cart_total"
+          },
+          "to": {
+            "name": "cc_line_price"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "c/identity/stable-ids-across-runs",
+      "root": "parsing-cases/c__identity__stable-ids-across-runs",
+      "language": "c",
+      "intent": "A file with several functions, a struct and a global gives the same IDs and edges on every run.",
+      "files": {
+        "billing/cc_invoice.c": "struct cc_invoice {\n    int cc_amount;\n    int cc_tax;\n};\nint cc_rate = 20;\nint cc_tax_for(int amount) {\n    return amount * cc_rate / 100;\n}\nint cc_invoice_total(struct cc_invoice *inv) {\n    return inv->cc_amount + cc_tax_for(inv->cc_amount);\n}\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "cc_invoice",
+          "line": 1,
+          "end_line": 4,
+          "language": "c"
+        },
+        {
+          "name": "cc_amount",
+          "parent": "cc_invoice",
+          "line": 2
+        },
+        {
+          "name": "cc_tax",
+          "parent": "cc_invoice",
+          "line": 3
+        },
+        {
+          "kind": "variable",
+          "name": "cc_rate",
+          "parent": null,
+          "line": 5
+        },
+        {
+          "kind": "function",
+          "name": "cc_tax_for",
+          "line": 6,
+          "language": "c"
+        },
+        {
+          "kind": "function",
+          "name": "cc_invoice_total",
+          "line": 9,
+          "language": "c"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "cc_invoice_total"
+          },
+          "to": {
+            "name": "cc_tax_for"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "c/seeds/isr-entry-point",
+      "root": "parsing-cases/c__seeds__isr-entry-point",
+      "language": "c",
+      "intent": "An interrupt handler that nothing in the repository calls is still extracted, and its call to a driver function reaches that function.",
+      "files": {
+        "drv/cc_timer.c": "volatile int cc_timer_ticks;\nvoid cc_timer_advance(void) {\n    cc_timer_ticks++;\n}\nvoid CcTIM2_IRQHandler(void) {\n    cc_timer_advance();\n}\n"
+      },
+      "components": [
+        {
+          "kind": "variable",
+          "name": "cc_timer_ticks",
+          "line": 1
+        },
+        {
+          "kind": "function",
+          "name": "cc_timer_advance",
+          "line": 2,
+          "language": "c"
+        },
+        {
+          "kind": "function",
+          "name": "CcTIM2_IRQHandler",
+          "line": 5,
+          "language": "c"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "CcTIM2_IRQHandler"
+          },
+          "to": {
+            "name": "cc_timer_advance"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "cpp/calls/bare-same-file",
+      "root": "parsing-cases/cpp__calls__bare-same-file",
+      "language": "cpp",
+      "intent": "A bare call to a free function in the same file reaches it.",
+      "files": {
+        "shop/cpp_cart.cpp": "int cppLinePrice(int qty, int unit) {\n    return qty * unit;\n}\nint cppCartTotal(int qty, int unit) {\n    return cppLinePrice(qty, unit) + 5;\n}\n"
+      },
+      "components": [
+        {
+          "kind": "function",
+          "name": "cppLinePrice",
+          "line": 1,
+          "language": "cpp"
+        },
+        {
+          "kind": "function",
+          "name": "cppCartTotal",
+          "line": 4,
+          "language": "cpp"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "cppCartTotal"
+          },
+          "to": {
+            "name": "cppLinePrice"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "cpp/identity/same-method-two-classes-one-file",
+      "root": "parsing-cases/cpp__identity__same-method-two-classes-one-file",
+      "language": "cpp",
+      "intent": "Two classes in one file each define flush; each method stays distinct under its own class.",
+      "files": {
+        "io/CppWriters.cpp": "class CppFileWriter {\npublic:\n    void cppFlush() {}\n};\nclass CppNetWriter {\npublic:\n    void cppFlush() {}\n};\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "CppFileWriter",
+          "parent": null,
+          "line": 1,
+          "end_line": 4,
+          "language": "cpp"
+        },
+        {
+          "kind": "class",
+          "name": "CppNetWriter",
+          "parent": null,
+          "line": 5,
+          "end_line": 8,
+          "language": "cpp"
+        },
+        {
+          "kind": "method",
+          "name": "cppFlush",
+          "parent": "CppFileWriter",
+          "line": 3
+        },
+        {
+          "kind": "method",
+          "name": "cppFlush",
+          "parent": "CppNetWriter",
+          "line": 7
+        }
+      ],
+      "absent": [],
+      "edges": [],
+      "no_edges": []
+    },
+    {
+      "id": "cpp/seeds/class-template-members",
+      "root": "parsing-cases/cpp__seeds__class-template-members",
+      "language": "cpp",
+      "intent": "A class template is one class with its methods, and a call between its methods reaches the right one.",
+      "files": {
+        "core/CppBox.hpp": "template <typename T>\nclass CppBox {\npublic:\n    T cppGet() const { return cppValue; }\n    T cppGetOr(T fallback) const { return cppValue ? cppGet() : fallback; }\nprivate:\n    T cppValue{};\n};\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "CppBox",
+          "parent": null,
+          "line": 2,
+          "end_line": 8,
+          "language": "cpp"
+        },
+        {
+          "kind": "method",
+          "name": "cppGet",
+          "parent": "CppBox",
+          "line": 4
+        },
+        {
+          "kind": "method",
+          "name": "cppGetOr",
+          "parent": "CppBox",
+          "line": 5
+        },
+        {
+          "kind": "variable",
+          "name": "cppValue",
+          "parent": "CppBox",
+          "line": 7
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "cppGetOr"
+          },
+          "to": {
+            "name": "cppGet"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "csharp/calls/static-class-call",
+      "root": "parsing-cases/csharp__calls__static-class-call",
+      "language": "csharp",
+      "intent": "Clock.Now() links to Clock.Now, not to a same-named static method of the calling class.",
+      "files": {
+        "src/CsClock.cs": "namespace CsAcme.Time\n{\n    public static class CsClock\n    {\n        public static long CsClockNow() { return 0; }\n    }\n    public class CsTimer\n    {\n        public static long CsClockNow() { return 1; }\n        public long CsTimerStart() { return CsClock.CsClockNow(); }\n    }\n}\n"
+      },
+      "components": [
+        {
+          "kind": "method",
+          "name": "CsClockNow",
+          "parent": "CsClock",
+          "attrs": {
+            "is_static": true
+          }
+        },
+        {
+          "kind": "method",
+          "name": "CsClockNow",
+          "parent": "CsTimer",
+          "attrs": {
+            "is_static": true
+          }
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "CsTimerStart"
+          },
+          "to": {
+            "name": "CsClockNow",
+            "parent": "CsClock"
+          }
+        }
+      ],
+      "no_edges": [
+        {
+          "from": {
+            "name": "CsTimerStart"
+          },
+          "to": {
+            "name": "CsClockNow",
+            "parent": "CsTimer"
+          }
+        }
+      ]
+    },
+    {
+      "id": "csharp/identity/same-stem-block-namespaces",
+      "root": "parsing-cases/csharp__identity__same-stem-block-namespaces",
+      "language": "csharp",
+      "intent": "Two Invoice.cs files in different directories and block namespaces keep distinct classes and methods.",
+      "files": {
+        "src/Billing/CsInvoice.cs": "namespace CsAcme.Billing\n{\n    public class CsInvoice\n    {\n        public int CsInvoiceTotal() { return 1; }\n    }\n}\n",
+        "src/Shipping/CsInvoice.cs": "namespace CsAcme.Shipping\n{\n    public class CsInvoice\n    {\n        public int CsInvoiceTotal() { return 2; }\n    }\n}\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "CsInvoice",
+          "parent": "Billing",
+          "file": "src/Billing/CsInvoice.cs",
+          "line": 3
+        },
+        {
+          "kind": "class",
+          "name": "CsInvoice",
+          "parent": "Shipping",
+          "file": "src/Shipping/CsInvoice.cs",
+          "line": 3
+        },
+        {
+          "kind": "method",
+          "name": "CsInvoiceTotal",
+          "parent": "CsInvoice",
+          "file": "src/Billing/CsInvoice.cs",
+          "line": 5
+        },
+        {
+          "kind": "method",
+          "name": "CsInvoiceTotal",
+          "parent": "CsInvoice",
+          "file": "src/Shipping/CsInvoice.cs",
+          "line": 5
+        }
+      ],
+      "absent": [],
+      "edges": [],
+      "no_edges": []
+    },
+    {
+      "id": "csharp/kinds/method-returning-named-type",
+      "root": "parsing-cases/csharp__kinds__method-returning-named-type",
+      "language": "csharp",
+      "intent": "Methods returning a named type (Task, a repository class) are named after the method, not the return type.",
+      "files": {
+        "src/CsUserRepo.cs": "using System.Threading.Tasks;\nnamespace CsAcme.Users\n{\n    public class CsUser {}\n    public class CsUserRepo\n    {\n        public Task CsRepoFlush() { return Task.CompletedTask; }\n        public CsUser CsRepoFind(int csId) { return null; }\n        public CsUser CsRepoCreate() { return CsRepoFind(1); }\n    }\n}\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "CsUser"
+        },
+        {
+          "kind": "method",
+          "name": "CsRepoFlush",
+          "parent": "CsUserRepo"
+        },
+        {
+          "kind": "method",
+          "name": "CsRepoFind",
+          "parent": "CsUserRepo",
+          "attrs": {
+            "parameters": [
+              "csId"
+            ]
+          }
+        },
+        {
+          "kind": "method",
+          "name": "CsRepoCreate",
+          "parent": "CsUserRepo"
+        }
+      ],
+      "absent": [
+        {
+          "name": "Task"
+        },
+        {
+          "name": "CsUser",
+          "parent": "CsUserRepo"
+        }
+      ],
+      "edges": [
+        {
+          "from": {
+            "name": "CsRepoCreate"
+          },
+          "to": {
+            "name": "CsRepoFind"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "dart/calls/bare-call-same-file",
+      "root": "parsing-cases/dart__calls__bare-call-same-file",
+      "language": "dart",
+      "intent": "A bare call to a top-level function in the same file reaches it.",
+      "files": {
+        "lib/dt_pricing.dart": "int dtTaxFor(int amount) => amount ~/ 10;\n\nint dtPriceWithTax(int amount) {\n  return amount + dtTaxFor(amount);\n}\n"
+      },
+      "components": [
+        {
+          "kind": "function",
+          "name": "dtTaxFor",
+          "parent": null,
+          "line": 1
+        },
+        {
+          "kind": "function",
+          "name": "dtPriceWithTax",
+          "parent": null,
+          "line": 3,
+          "end_line": 5
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "dtPriceWithTax"
+          },
+          "to": {
+            "name": "dtTaxFor"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "dart/calls/static-call",
+      "root": "parsing-cases/dart__calls__static-call",
+      "language": "dart",
+      "intent": "A static call written as Class.method() reaches that class's static method.",
+      "files": {
+        "lib/dt_ids.dart": "class DtIdFactory {\n  static String dtCreate(String prefix) => '$prefix-1';\n}\n\nclass DtOrderDraft {\n  String dtAssignId() => DtIdFactory.dtCreate('order');\n}\n"
+      },
+      "components": [
+        {
+          "kind": "method",
+          "name": "dtCreate",
+          "parent": "DtIdFactory",
+          "attrs": {
+            "is_static": true
+          }
+        },
+        {
+          "kind": "method",
+          "name": "dtAssignId",
+          "parent": "DtOrderDraft",
+          "attrs": {
+            "is_static": false
+          }
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "dtAssignId"
+          },
+          "to": {
+            "name": "dtCreate"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "dart/identity/stable-ids",
+      "root": "parsing-cases/dart__identity__stable-ids",
+      "language": "dart",
+      "intent": "A class with a named constructor, methods and a field produces the same components and edges on every run.",
+      "files": {
+        "lib/dt_ledger.dart": "class DtLedger {\n  int dtBalance = 0;\n\n  DtLedger.dtOpen();\n\n  void dtDeposit(int amount) {\n    dtBalance += amount;\n    dtAudit();\n  }\n\n  void dtAudit() {}\n}\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "DtLedger",
+          "parent": null,
+          "line": 1,
+          "end_line": 12
+        },
+        {
+          "kind": "constructor",
+          "name": "dtOpen",
+          "parent": "DtLedger",
+          "line": 4
+        },
+        {
+          "kind": "method",
+          "name": "dtDeposit",
+          "parent": "DtLedger",
+          "line": 6,
+          "end_line": 9
+        },
+        {
+          "kind": "method",
+          "name": "dtAudit",
+          "parent": "DtLedger",
+          "line": 11
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "dtDeposit"
+          },
+          "to": {
+            "name": "dtAudit"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "go/calls/bare-call-same-file",
+      "root": "parsing-cases/go__calls__bare-call-same-file",
+      "language": "go",
+      "intent": "A bare call to a function in the same file reaches it.",
+      "files": {
+        "goinvoice/invoice.go": "package goinvoice\n\nfunc goInvoiceTax(goAmount int) int {\n\treturn goAmount / 10\n}\n\nfunc GoInvoiceTotal(goAmount int) int {\n\treturn goAmount + goInvoiceTax(goAmount)\n}\n"
+      },
+      "components": [
+        {
+          "kind": "function",
+          "name": "goInvoiceTax",
+          "line": 3
+        },
+        {
+          "kind": "function",
+          "name": "GoInvoiceTotal",
+          "line": 7
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "GoInvoiceTotal"
+          },
+          "to": {
+            "name": "goInvoiceTax"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "go/calls/mutual-recursion",
+      "root": "parsing-cases/go__calls__mutual-recursion",
+      "language": "go",
+      "intent": "Mutually recursive functions call each other.",
+      "files": {
+        "goparity/parity.go": "package goparity\n\nfunc goIsEven(goN int) bool {\n\tif goN == 0 {\n\t\treturn true\n\t}\n\treturn goIsOdd(goN - 1)\n}\n\nfunc goIsOdd(goN int) bool {\n\tif goN == 0 {\n\t\treturn false\n\t}\n\treturn goIsEven(goN - 1)\n}\n"
+      },
+      "components": [
+        {
+          "kind": "function",
+          "name": "goIsEven",
+          "line": 3
+        },
+        {
+          "kind": "function",
+          "name": "goIsOdd",
+          "line": 10
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "goIsEven"
+          },
+          "to": {
+            "name": "goIsOdd"
+          }
+        },
+        {
+          "from": {
+            "name": "goIsOdd"
+          },
+          "to": {
+            "name": "goIsEven"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "go/seeds/const-and-function-e2e",
+      "root": "parsing-cases/go__seeds__const-and-function-e2e",
+      "language": "go",
+      "intent": "A package constant and functions are extracted, and the bare call between functions is an edge.",
+      "files": {
+        "goretry/retry.go": "package goretry\n\nconst goMaxRetries = 3\n\nfunc goBackoffStep() int {\n\treturn 2\n}\n\nfunc GoRetryBudget() int {\n\treturn goMaxRetries * goBackoffStep()\n}\n"
+      },
+      "components": [
+        {
+          "kind": "constant",
+          "name": "goMaxRetries",
+          "line": 3
+        },
+        {
+          "kind": "function",
+          "name": "goBackoffStep",
+          "line": 5
+        },
+        {
+          "kind": "function",
+          "name": "GoRetryBudget",
+          "line": 9
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "GoRetryBudget"
+          },
+          "to": {
+            "name": "goBackoffStep"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "java/calls/bare-call-same-class",
+      "root": "parsing-cases/java__calls__bare-call-same-class",
+      "language": "java",
+      "intent": "A bare call to a method of the same class produces an edge.",
+      "files": {
+        "src/main/java/com/jvshop/JvCart.java": "package com.jvshop;\n\npublic class JvCart {\n    int jvItemCount() { return 3; }\n\n    boolean jvIsEmpty() {\n        return jvItemCount() == 0;\n    }\n}\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "JvCart",
+          "parent": null
+        },
+        {
+          "kind": "method",
+          "name": "jvItemCount",
+          "parent": "JvCart"
+        },
+        {
+          "kind": "method",
+          "name": "jvIsEmpty",
+          "parent": "JvCart"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "jvIsEmpty"
+          },
+          "to": {
+            "name": "jvItemCount"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "java/calls/mutual-recursion",
+      "root": "parsing-cases/java__calls__mutual-recursion",
+      "language": "java",
+      "intent": "Two mutually recursive methods have edges to each other.",
+      "files": {
+        "src/main/java/com/jvshop/JvParity.java": "package com.jvshop;\n\npublic class JvParity {\n    static boolean jvIsEven(int n) {\n        return n == 0 || jvIsOdd(n - 1);\n    }\n\n    static boolean jvIsOdd(int n) {\n        return n != 0 && jvIsEven(n - 1);\n    }\n}\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "JvParity",
+          "parent": null
+        },
+        {
+          "kind": "method",
+          "name": "jvIsEven",
+          "parent": "JvParity"
+        },
+        {
+          "kind": "method",
+          "name": "jvIsOdd",
+          "parent": "JvParity"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "jvIsEven"
+          },
+          "to": {
+            "name": "jvIsOdd"
+          }
+        },
+        {
+          "from": {
+            "name": "jvIsOdd"
+          },
+          "to": {
+            "name": "jvIsEven"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "java/identity/stable-ids-across-runs",
+      "root": "parsing-cases/java__identity__stable-ids-across-runs",
+      "language": "java",
+      "intent": "Analyzing the same small class twice yields identical IDs and edges.",
+      "files": {
+        "src/main/java/com/jvshop/JvLedger.java": "package com.jvshop;\n\npublic class JvLedger {\n    private int jvBalance;\n\n    int jvTotal() { return jvBalance; }\n\n    String jvSummary() {\n        return \"total=\" + jvTotal();\n    }\n}\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "JvLedger",
+          "parent": null
+        },
+        {
+          "kind": "variable",
+          "name": "jvBalance",
+          "parent": "JvLedger"
+        },
+        {
+          "kind": "method",
+          "name": "jvTotal",
+          "parent": "JvLedger"
+        },
+        {
+          "kind": "method",
+          "name": "jvSummary",
+          "parent": "JvLedger"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "jvSummary"
+          },
+          "to": {
+            "name": "jvTotal"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "javascript/calls/bare-same-file",
+      "root": "parsing-cases/javascript__calls__bare-same-file",
+      "language": "javascript",
+      "intent": "A bare call to a function in the same file reaches it.",
+      "files": {
+        "src/invoice.js": "function jsInvoiceTax(amount) {\n  return amount * 0.2;\n}\nfunction jsInvoiceTotal(amount) {\n  return amount + jsInvoiceTax(amount);\n}\nmodule.exports = { jsInvoiceTotal };\n"
+      },
+      "components": [
+        {
+          "kind": "function",
+          "name": "jsInvoiceTax",
+          "parent": null,
+          "line": 1
+        },
+        {
+          "kind": "function",
+          "name": "jsInvoiceTotal",
+          "parent": null,
+          "line": 4
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "jsInvoiceTotal"
+          },
+          "to": {
+            "name": "jsInvoiceTax"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "javascript/calls/static-method",
+      "root": "parsing-cases/javascript__calls__static-method",
+      "language": "javascript",
+      "intent": "A static call Class.method() reaches the static method.",
+      "files": {
+        "src/ids.js": "class JsIdFactory {\n  static jsNextId() { return \"id\"; }\n}\nfunction jsNewOrderId() {\n  return JsIdFactory.jsNextId();\n}\nmodule.exports = { jsNewOrderId };\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "JsIdFactory",
+          "parent": null
+        },
+        {
+          "kind": "method",
+          "name": "jsNextId",
+          "parent": "JsIdFactory",
+          "line": 2
+        },
+        {
+          "kind": "function",
+          "name": "jsNewOrderId",
+          "parent": null,
+          "line": 4
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "jsNewOrderId"
+          },
+          "to": {
+            "name": "jsNextId"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "javascript/identity/stable-ids",
+      "root": "parsing-cases/javascript__identity__stable-ids",
+      "language": "javascript",
+      "intent": "A file with a class, its methods and a function gives the same IDs on every run.",
+      "files": {
+        "src/ledger.js": "class JsLedger {\n  jsAddEntry(entry) {\n    return entry;\n  }\n  jsClearEntries() {\n    return [];\n  }\n}\nfunction jsOpenLedger() {\n  return [];\n}\nmodule.exports = { JsLedger, jsOpenLedger };\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "JsLedger",
+          "parent": null,
+          "line": 1,
+          "end_line": 8
+        },
+        {
+          "kind": "method",
+          "name": "jsAddEntry",
+          "parent": "JsLedger",
+          "line": 2
+        },
+        {
+          "kind": "method",
+          "name": "jsClearEntries",
+          "parent": "JsLedger",
+          "line": 5
+        },
+        {
+          "kind": "function",
+          "name": "jsOpenLedger",
+          "parent": null,
+          "line": 9
+        }
+      ],
+      "absent": [],
+      "edges": [],
+      "no_edges": []
+    },
+    {
+      "id": "kotlin/calls/bare-call-same-file",
+      "root": "parsing-cases/kotlin__calls__bare-call-same-file",
+      "language": "kotlin",
+      "intent": "A bare call to a top-level function in the same file produces an edge.",
+      "files": {
+        "src/main/kotlin/com/ktshop/KtPricing.kt": "package com.ktshop\n\nfun ktBasePrice(): Int = 100\n\nfun ktFinalPrice(): Int {\n    return ktBasePrice() * 2\n}\n"
+      },
+      "components": [
+        {
+          "kind": "function",
+          "name": "ktBasePrice",
+          "parent": null
+        },
+        {
+          "kind": "function",
+          "name": "ktFinalPrice",
+          "parent": null
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "ktFinalPrice"
+          },
+          "to": {
+            "name": "ktBasePrice"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "kotlin/identity/stable-ids-across-runs",
+      "root": "parsing-cases/kotlin__identity__stable-ids-across-runs",
+      "language": "kotlin",
+      "intent": "Analyzing the same small class twice yields identical IDs and edges.",
+      "files": {
+        "src/main/kotlin/com/ktshop/KtLedger.kt": "package com.ktshop\n\nclass KtLedger {\n    fun ktTotal(): Int = 42\n\n    fun ktSummary(): String {\n        return \"total=\" + ktTotal()\n    }\n}\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "KtLedger",
+          "parent": null
+        },
+        {
+          "kind": "method",
+          "name": "ktTotal",
+          "parent": "KtLedger"
+        },
+        {
+          "kind": "method",
+          "name": "ktSummary",
+          "parent": "KtLedger"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "ktSummary"
+          },
+          "to": {
+            "name": "ktTotal"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "kotlin/seeds/kts-script",
+      "root": "parsing-cases/kotlin__seeds__kts-script",
+      "language": "kotlin",
+      "intent": "A .kts script file is analyzed as Kotlin; its top-level functions are components and their calls produce edges.",
+      "files": {
+        "scripts/ktreport.main.kts": "fun ktGreeting(name: String): String = \"Hello, $name\"\n\nfun ktAnnounce(): String {\n    return ktGreeting(\"team\")\n}\n\nprintln(ktAnnounce())\n"
+      },
+      "components": [
+        {
+          "kind": "function",
+          "name": "ktGreeting",
+          "parent": null,
+          "language": "kotlin"
+        },
+        {
+          "kind": "function",
+          "name": "ktAnnounce",
+          "parent": null,
+          "language": "kotlin"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "ktAnnounce"
+          },
+          "to": {
+            "name": "ktGreeting"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "php/calls/bare-function-same-and-other-file",
+      "root": "parsing-cases/php__calls__bare-function-same-and-other-file",
+      "language": "php",
+      "intent": "Bare calls to namespace functions link within one file and from a class in another file.",
+      "files": {
+        "src/phpfunctions.php": "<?php\nnamespace PhpApp\\Cart;\nfunction php_cart_tax($phpValue) { return $phpValue; }\nfunction php_cart_total($phpValue) { return php_cart_tax($phpValue) + 1; }\n",
+        "src/PhpCart.php": "<?php\nnamespace PhpApp\\Cart;\nclass PhpCart\n{\n    public function phpCartSum($phpValue) { return php_cart_total($phpValue); }\n}\n"
+      },
+      "components": [
+        {
+          "kind": "function",
+          "name": "php_cart_tax",
+          "parent": "Cart"
+        },
+        {
+          "kind": "function",
+          "name": "php_cart_total",
+          "parent": "Cart"
+        },
+        {
+          "kind": "method",
+          "name": "phpCartSum",
+          "parent": "PhpCart"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "php_cart_total"
+          },
+          "to": {
+            "name": "php_cart_tax"
+          }
+        },
+        {
+          "from": {
+            "name": "phpCartSum"
+          },
+          "to": {
+            "name": "php_cart_total"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "php/calls/static-class-call",
+      "root": "parsing-cases/php__calls__static-class-call",
+      "language": "php",
+      "intent": "Clock::now() links to Clock::now, not to a same-named static method of the calling class.",
+      "files": {
+        "src/PhpClock.php": "<?php\nnamespace PhpApp\\Time;\nclass PhpClock\n{\n    public static function phpClockNow() { return 0; }\n}\nclass PhpTimer\n{\n    public static function phpClockNow() { return 1; }\n    public function phpTimerStart() { return PhpClock::phpClockNow(); }\n}\n"
+      },
+      "components": [
+        {
+          "kind": "method",
+          "name": "phpClockNow",
+          "parent": "PhpClock",
+          "attrs": {
+            "is_static": true
+          }
+        },
+        {
+          "kind": "method",
+          "name": "phpClockNow",
+          "parent": "PhpTimer",
+          "attrs": {
+            "is_static": true
+          }
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "phpTimerStart"
+          },
+          "to": {
+            "name": "phpClockNow",
+            "parent": "PhpClock"
+          }
+        }
+      ],
+      "no_edges": [
+        {
+          "from": {
+            "name": "phpTimerStart"
+          },
+          "to": {
+            "name": "phpClockNow",
+            "parent": "PhpTimer"
+          }
+        }
+      ]
+    },
+    {
+      "id": "php/kinds/interface-abstract-class",
+      "root": "parsing-cases/php__kinds__interface-abstract-class",
+      "language": "php",
+      "intent": "An interface and an abstract class get their kinds, and an abstract method call through $this links within the class.",
+      "files": {
+        "src/PhpShapes.php": "<?php\nnamespace PhpApp\\Shapes;\ninterface PhpShape\n{\n    public function phpShapeArea();\n}\nabstract class PhpBaseShape implements PhpShape\n{\n    abstract public function phpShapeName();\n    public function phpShapeDescribe() { return $this->phpShapeName(); }\n}\n"
+      },
+      "components": [
+        {
+          "kind": "interface",
+          "name": "PhpShape"
+        },
+        {
+          "kind": "method",
+          "name": "phpShapeArea",
+          "parent": "PhpShape"
+        },
+        {
+          "kind": "class",
+          "name": "PhpBaseShape",
+          "attrs": {
+            "is_abstract": true
+          }
+        },
+        {
+          "kind": "method",
+          "name": "phpShapeName",
+          "parent": "PhpBaseShape",
+          "attrs": {
+            "is_abstract": true
+          }
+        },
+        {
+          "kind": "method",
+          "name": "phpShapeDescribe",
+          "parent": "PhpBaseShape"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "phpShapeDescribe"
+          },
+          "to": {
+            "name": "phpShapeName"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "python/identity/nested-depths",
+      "root": "parsing-cases/python__identity__nested-depths",
+      "language": "python",
+      "intent": "The same name at module, class and inner-class level gives three distinct components.",
+      "files": {
+        "report/py_render.py": "class PyReport:\n    def py_render(self):\n        return \"\"\n\n    class PySection:\n        def py_render(self):\n            return \"\"\n\n\ndef py_render():\n    return \"\"\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "PyReport"
+        },
+        {
+          "kind": "class",
+          "name": "PySection",
+          "parent": "PyReport"
+        },
+        {
+          "kind": "method",
+          "name": "py_render",
+          "parent": "PyReport"
+        },
+        {
+          "kind": "method",
+          "name": "py_render",
+          "parent": "PySection"
+        },
+        {
+          "kind": "function",
+          "name": "py_render",
+          "parent": null
+        }
+      ],
+      "absent": [],
+      "edges": [],
+      "no_edges": []
+    },
+    {
+      "id": "python/kinds/top-level-forms",
+      "root": "parsing-cases/python__kinds__top-level-forms",
+      "language": "python",
+      "intent": "Each top-level declaration form gets the matching kind.",
+      "files": {
+        "settings/py_settings.py": "py_default_region = \"eu-west-1\"\npy_identity = lambda value: value\n\n\nclass PySettings:\n    pass\n\n\ndef py_load_settings():\n    return PySettings()\n\n\nasync def py_refresh_settings():\n    return py_load_settings()\n"
+      },
+      "components": [
+        {
+          "kind": "variable",
+          "name": "py_default_region"
+        },
+        {
+          "kind": "function",
+          "name": "py_identity"
+        },
+        {
+          "kind": "class",
+          "name": "PySettings"
+        },
+        {
+          "kind": "function",
+          "name": "py_load_settings"
+        },
+        {
+          "kind": "function",
+          "name": "py_refresh_settings"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "py_load_settings"
+          },
+          "to": {
+            "name": "PySettings"
+          }
+        },
+        {
+          "from": {
+            "name": "py_refresh_settings"
+          },
+          "to": {
+            "name": "py_load_settings"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "python/seeds/async-await-call",
+      "root": "parsing-cases/python__seeds__async-await-call",
+      "language": "python",
+      "intent": "An awaited call to an async function in the same module reaches it.",
+      "files": {
+        "net/py_fetch.py": "async def py_fetch_page(url):\n    return url\n\n\nasync def py_crawl_site(url):\n    return await py_fetch_page(url)\n"
+      },
+      "components": [
+        {
+          "kind": "function",
+          "name": "py_fetch_page"
+        },
+        {
+          "kind": "function",
+          "name": "py_crawl_site"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "py_crawl_site"
+          },
+          "to": {
+            "name": "py_fetch_page"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "ruby/calls/bare-call-same-class",
+      "root": "parsing-cases/ruby__calls__bare-call-same-class",
+      "language": "ruby",
+      "intent": "A paren-less bare call and a call with parentheses inside a class reach the class's own methods.",
+      "files": {
+        "lib/rb_order.rb": "class RbOrder\n  def rb_place\n    rb_validate\n    rb_reserve(1)\n  end\n\n  def rb_validate\n    true\n  end\n\n  def rb_reserve(quantity)\n    quantity\n  end\nend\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "RbOrder"
+        },
+        {
+          "kind": "method",
+          "name": "rb_place",
+          "parent": "RbOrder"
+        },
+        {
+          "kind": "method",
+          "name": "rb_validate",
+          "parent": "RbOrder"
+        },
+        {
+          "kind": "method",
+          "name": "rb_reserve",
+          "parent": "RbOrder"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "rb_place"
+          },
+          "to": {
+            "name": "rb_validate"
+          }
+        },
+        {
+          "from": {
+            "name": "rb_place"
+          },
+          "to": {
+            "name": "rb_reserve"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "ruby/calls/singleton-method-call",
+      "root": "parsing-cases/ruby__calls__singleton-method-call",
+      "language": "ruby",
+      "intent": "Class.build reaches the class's def self.build, not a same-named singleton method of another class.",
+      "files": {
+        "lib/rb_builders.rb": "class RbWidget\n  def self.rb_build\n    1\n  end\nend\n\nclass RbGadget\n  def self.rb_build\n    2\n  end\nend\n\nclass RbFactory\n  def rb_make_widget\n    RbWidget.rb_build\n  end\nend\n"
+      },
+      "components": [
+        {
+          "kind": "method",
+          "name": "rb_build",
+          "parent": "RbWidget"
+        },
+        {
+          "kind": "method",
+          "name": "rb_build",
+          "parent": "RbGadget"
+        },
+        {
+          "kind": "method",
+          "name": "rb_make_widget",
+          "parent": "RbFactory"
+        },
+        {
+          "kind": "class",
+          "name": "RbWidget"
+        },
+        {
+          "kind": "class",
+          "name": "RbGadget"
+        },
+        {
+          "kind": "class",
+          "name": "RbFactory"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "rb_make_widget"
+          },
+          "to": {
+            "name": "rb_build",
+            "parent": "RbWidget"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "ruby/seeds/attr-accessor",
+      "root": "parsing-cases/ruby__seeds__attr-accessor",
+      "language": "ruby",
+      "intent": "attr_accessor generates a reader and a writer, and a call to the reader resolves.",
+      "files": {
+        "lib/rb_person.rb": "class RbPerson\n  attr_accessor :rb_nickname\n\n  def rb_greeting\n    self.rb_nickname\n  end\nend\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "RbPerson"
+        },
+        {
+          "kind": "method",
+          "name": "rb_nickname",
+          "parent": "RbPerson"
+        },
+        {
+          "kind": "method",
+          "name": "rb_nickname=",
+          "parent": "RbPerson"
+        },
+        {
+          "kind": "method",
+          "name": "rb_greeting",
+          "parent": "RbPerson"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "rb_greeting"
+          },
+          "to": {
+            "name": "rb_nickname",
+            "parent": "RbPerson"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "rust/calls/bare-call-same-file-e2e",
+      "root": "parsing-cases/rust__calls__bare-call-same-file-e2e",
+      "language": "rust",
+      "intent": "A bare call to a function in the same file reaches it.",
+      "files": {
+        "src/rsinvoice.rs": "fn rs_invoice_tax(rs_amount: u64) -> u64 {\n    rs_amount / 10\n}\n\npub fn rs_invoice_total(rs_amount: u64) -> u64 {\n    rs_amount + rs_invoice_tax(rs_amount)\n}\n"
+      },
+      "components": [
+        {
+          "kind": "function",
+          "name": "rs_invoice_tax",
+          "line": 1
+        },
+        {
+          "kind": "function",
+          "name": "rs_invoice_total",
+          "line": 5
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "rs_invoice_total"
+          },
+          "to": {
+            "name": "rs_invoice_tax"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "rust/identity/stable-ids-e2e",
+      "root": "parsing-cases/rust__identity__stable-ids-e2e",
+      "language": "rust",
+      "intent": "A struct with an impl and a free function keep stable IDs, and a call on a typed parameter reaches the method.",
+      "files": {
+        "src/rsledger.rs": "pub struct RsLedger {\n    rs_entries: Vec<i64>,\n}\n\nimpl RsLedger {\n    pub fn rs_ledger_count(&self) -> usize {\n        self.rs_entries.len()\n    }\n}\n\npub fn rs_ledger_size(rs_ledger_arg: &RsLedger) -> usize {\n    rs_ledger_arg.rs_ledger_count()\n}\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "RsLedger",
+          "line": 1
+        },
+        {
+          "kind": "method",
+          "name": "rs_ledger_count",
+          "parent": "RsLedger",
+          "line": 6
+        },
+        {
+          "kind": "function",
+          "name": "rs_ledger_size",
+          "line": 11
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "rs_ledger_size"
+          },
+          "to": {
+            "name": "rs_ledger_count"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "rust/seeds/trait-and-struct-e2e",
+      "root": "parsing-cases/rust__seeds__trait-and-struct-e2e",
+      "language": "rust",
+      "intent": "A trait, a struct implementing it and a caller are extracted, and a call on a typed parameter reaches the impl method.",
+      "files": {
+        "src/rsshape.rs": "pub trait RsArea {\n    fn rs_area(&self) -> f64;\n}\n\npub struct RsSquare {\n    rs_side: f64,\n}\n\nimpl RsArea for RsSquare {\n    fn rs_area(&self) -> f64 {\n        self.rs_side * self.rs_side\n    }\n}\n\npub fn rs_square_area(rs_square_arg: &RsSquare) -> f64 {\n    rs_square_arg.rs_area()\n}\n"
+      },
+      "components": [
+        {
+          "kind": "interface",
+          "name": "RsArea",
+          "line": 1
+        },
+        {
+          "kind": "method",
+          "name": "rs_area",
+          "parent": "RsArea",
+          "line": 2
+        },
+        {
+          "kind": "class",
+          "name": "RsSquare",
+          "line": 5
+        },
+        {
+          "kind": "method",
+          "name": "rs_area",
+          "parent": "RsSquare",
+          "line": 10
+        },
+        {
+          "kind": "function",
+          "name": "rs_square_area",
+          "line": 15
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "rs_square_area"
+          },
+          "to": {
+            "name": "rs_area",
+            "parent": "RsSquare"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "terraform/calls/resource-to-variable",
+      "root": "parsing-cases/terraform__calls__resource-to-variable",
+      "language": "terraform",
+      "intent": "A resource attribute referencing var.tf_region produces an edge from the resource to the variable.",
+      "files": {
+        "main.tf": "variable \"tf_region\" {\n  type = string\n}\n\nresource \"aws_s3_bucket\" \"tf_logs\" {\n  bucket = var.tf_region\n}\n"
+      },
+      "components": [
+        {
+          "kind": "variable",
+          "name": "var.tf_region",
+          "line": 1,
+          "end_line": 3
+        },
+        {
+          "kind": "function",
+          "name": "aws_s3_bucket.tf_logs",
+          "line": 5,
+          "end_line": 7
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "aws_s3_bucket.tf_logs"
+          },
+          "to": {
+            "name": "var.tf_region"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "terraform/calls/resource-to-resource",
+      "root": "parsing-cases/terraform__calls__resource-to-resource",
+      "language": "terraform",
+      "intent": "A resource referencing another resource's attribute produces an edge to that resource.",
+      "files": {
+        "main.tf": "resource \"aws_kms_key\" \"tf_archive_key\" {\n  description = \"archive\"\n}\n\nresource \"aws_s3_bucket\" \"tf_archive\" {\n  kms_key_id = aws_kms_key.tf_archive_key.arn\n}\n"
+      },
+      "components": [
+        {
+          "kind": "function",
+          "name": "aws_kms_key.tf_archive_key"
+        },
+        {
+          "kind": "function",
+          "name": "aws_s3_bucket.tf_archive"
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "aws_s3_bucket.tf_archive"
+          },
+          "to": {
+            "name": "aws_kms_key.tf_archive_key"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "terraform/seeds/string-interpolation",
+      "root": "parsing-cases/terraform__seeds__string-interpolation",
+      "language": "terraform",
+      "intent": "References inside a quoted template \"${var.tf_prefix}-${local.tf_suffix}\" produce edges.",
+      "files": {
+        "main.tf": "variable \"tf_prefix\" {}\n\nlocals {\n  tf_suffix = \"logs\"\n}\n\nresource \"aws_s3_bucket\" \"tf_interp_logs\" {\n  bucket = \"${var.tf_prefix}-${local.tf_suffix}\"\n}\n"
+      },
+      "components": [
+        {
+          "kind": "variable",
+          "name": "var.tf_prefix",
+          "line": 1
+        },
+        {
+          "kind": "function",
+          "name": "local.tf_suffix",
+          "line": 4
+        },
+        {
+          "kind": "function",
+          "name": "aws_s3_bucket.tf_interp_logs",
+          "line": 7,
+          "end_line": 9
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "aws_s3_bucket.tf_interp_logs"
+          },
+          "to": {
+            "name": "var.tf_prefix"
+          }
+        },
+        {
+          "from": {
+            "name": "aws_s3_bucket.tf_interp_logs"
+          },
+          "to": {
+            "name": "local.tf_suffix"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "typescript/calls/bare-same-file",
+      "root": "parsing-cases/typescript__calls__bare-same-file",
+      "language": "typescript",
+      "intent": "A bare call to a function in the same file reaches it.",
+      "files": {
+        "src/invoice.ts": "function tsInvoiceTax(amount: number): number {\n  return amount * 0.2;\n}\nexport function tsInvoiceTotal(amount: number): number {\n  return amount + tsInvoiceTax(amount);\n}\n"
+      },
+      "components": [
+        {
+          "kind": "function",
+          "name": "tsInvoiceTax",
+          "parent": null,
+          "line": 1
+        },
+        {
+          "kind": "function",
+          "name": "tsInvoiceTotal",
+          "parent": null,
+          "line": 4
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "tsInvoiceTotal"
+          },
+          "to": {
+            "name": "tsInvoiceTax"
+          }
+        }
+      ],
+      "no_edges": []
+    },
+    {
+      "id": "typescript/kinds/top-level-forms",
+      "root": "parsing-cases/typescript__kinds__top-level-forms",
+      "language": "typescript",
+      "intent": "Top-level function, class, interface, const and let declarations each give one component of the right kind.",
+      "files": {
+        "src/catalog.ts": "export const tsMaxItems = 50;\nexport let tsCurrentPage = 1;\nexport function tsListItems(): string[] {\n  return [];\n}\nexport interface TsCatalogItem {\n  sku: string;\n}\nexport class TsCatalog {\n  tsCatalogSize(): number {\n    return tsMaxItems;\n  }\n}\n"
+      },
+      "components": [
+        {
+          "kind": "constant",
+          "name": "tsMaxItems",
+          "parent": null,
+          "line": 1
+        },
+        {
+          "kind": "variable",
+          "name": "tsCurrentPage",
+          "parent": null,
+          "line": 2
+        },
+        {
+          "kind": "function",
+          "name": "tsListItems",
+          "parent": null,
+          "line": 3,
+          "end_line": 5
+        },
+        {
+          "kind": "interface",
+          "name": "TsCatalogItem",
+          "parent": null,
+          "line": 6
+        },
+        {
+          "kind": "class",
+          "name": "TsCatalog",
+          "parent": null,
+          "line": 9,
+          "end_line": 13
+        },
+        {
+          "kind": "method",
+          "name": "tsCatalogSize",
+          "parent": "TsCatalog",
+          "line": 10
+        }
+      ],
+      "absent": [],
+      "edges": [],
+      "no_edges": []
+    },
+    {
+      "id": "typescript/seeds/generic-function-call",
+      "root": "parsing-cases/typescript__seeds__generic-function-call",
+      "language": "typescript",
+      "intent": "A call with explicit type arguments reaches the generic function, and a generic class keeps its methods.",
+      "files": {
+        "src/box.ts": "export class TsBox<T> {\n  tsUnwrap(value: T): T {\n    return value;\n  }\n}\nexport function tsWrap<T>(value: T): T[] {\n  return [value];\n}\nexport function tsWrapName(name: string): string[] {\n  return tsWrap<string>(name);\n}\n"
+      },
+      "components": [
+        {
+          "kind": "class",
+          "name": "TsBox",
+          "parent": null,
+          "line": 1
+        },
+        {
+          "kind": "method",
+          "name": "tsUnwrap",
+          "parent": "TsBox",
+          "line": 2
+        },
+        {
+          "kind": "function",
+          "name": "tsWrap",
+          "parent": null,
+          "line": 6
+        },
+        {
+          "kind": "function",
+          "name": "tsWrapName",
+          "parent": null,
+          "line": 9
+        }
+      ],
+      "absent": [],
+      "edges": [
+        {
+          "from": {
+            "name": "tsWrapName"
+          },
+          "to": {
+            "name": "tsWrap"
+          }
+        }
+      ],
+      "no_edges": []
+    }
+  ]
+}
